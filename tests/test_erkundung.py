@@ -477,11 +477,12 @@ class Erkunden(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.c.get("/static/aufnahme.js")).status, 200)
         # Finanzen
         text = await (await self.c.get("/m/finanzen")).text()
-        for erwartet in ("412 €", "noch 13 Tage", "ausgegeben von 800 €", "950 €", "Girokonto", "1.234,50 €", "-87,10 €", "Stand 4.3.2026",
+        for erwartet in ("412 €", "noch 13 Tage", "ausgegeben von 800 €", "Girokonto", "1.234,50 €", "-87,10 €", "Stand 4.3.2026",
                          "Miete", "meist um den 3.", "Musikdienst", "10,99 € / Monat", "Supermarkt", "-23,45 €", "Mär", "-250 €", "ampel-gruen",
                          "Einmalig, nicht mitgezählt: <b>1.990 €</b> · Notebook (Alex, 24.11.)"):
             self.assertIn(erwartet, text)
         self.assertNotIn("Strom", text)      # schon gebucht, also nicht mehr offen
+        self.assertNotIn("am Monatsende (geschätzt)", text)      # die alte, falsche Kachel ohne Kreditkarte gibt es nicht mehr
         self.assertNotIn(GUT, text)
         self.c.session.cookie_jar.clear()
         for pfad in ("/m/aufnahme", "/m/finanzen"):

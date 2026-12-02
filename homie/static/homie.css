@@ -302,3 +302,21 @@ iframe.plan { flex: 1; min-height: 0; width: 100%; border: 0; background: var(--
 
 .einmalig { margin: 10px 2px 0; overflow-wrap: anywhere; }
 .einmalig b { color: var(--text); font-weight: 600; }
+
+/* ---------- Finanzen: „Bis Monatsende“ als Rechnung zum Nachprüfen ---------- */
+.rechnung { padding: 18px 20px; }
+.rechnung h2 { margin: 0 0 8px; font-size: 18px; }
+.rechnung ul { list-style: none; margin: 0; padding: 0; }
+.rechnung li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--glas-kante); }
+.rechnung li > div { min-width: 0; }
+.rechnung li b { font-weight: 600; overflow-wrap: anywhere; }
+.rechnung li small { display: block; color: var(--faint); font-size: 12.5px; }
+.rechnung li > span { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rechnung li.rein > span { color: var(--good); }
+.rechnung li.summe { border-bottom: 0; border-top: 2px solid var(--glas-kante); margin-top: 2px; padding-top: 12px; }
+.rechnung li.summe b, .rechnung li.summe > span { font-family: var(--titel); font-size: 22px; }
+.rechnung li.summe.minus > span, .rechnung .ausblick.minus b { color: var(--bad); }
+.rechnung .ausblick { margin: 10px 0 0; line-height: 1.5; }
+.rechnung .ausblick b { color: var(--good); }
+.rechnung details { margin-top: 10px; }
+.rechnung summary { cursor: pointer; color: var(--muted); font-size: 13.5px; }

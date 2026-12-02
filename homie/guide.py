@@ -135,7 +135,22 @@ class _Guide:
             return
         frei, je_tag, rest = b.get("frei", 0), b.get("je_tag", 0), b.get("rest_tage", 0)
         ton = "gut"
-        if frei < 0:
+        me = (p or {}).get("monatsende")
+        if isinstance(me, dict) and isinstance(me.get("frei"), (int, float)) and isinstance(me.get("uebrig"), (int, float)):
+            # Vom echten Kontostand aus: was bis Monatsende frei ist und was bei üblichem Ausgeben am Ende übrig bleibt.
+            frei, uebrig = me["frei"], me["uebrig"]
+            if frei < 0:
+                ton = "kritisch"
+                self.sag("Geld", ton, f"Nach Kreditkarte und festen Posten fehlen bis Monatsende schon [[{_eur(frei)}]] – das Girokonto rutscht ins Minus.", "Geld")
+            elif uebrig < 0:
+                ton = "kritisch"
+                self.sag("Geld", ton, f"Bis Monatsende sind noch [[{_eur(frei)} frei]]. Gibst du so viel aus wie sonst, [[fehlen am Ende etwa {_eur(uebrig)}]].", "Geld")
+            else:
+                ton = "achtung" if uebrig < 200 else "gut"
+                self.sag("Geld", ton, f"Bis Monatsende sind noch [[{_eur(frei)} frei]]. Gibst du so viel aus wie sonst, bleiben [[etwa {_eur(uebrig)} übrig]] – "
+                         "so viel kannst du sparen, ohne ins Minus zu rutschen.", "Geld")
+            self.ampeln.append({"bereich": "Geld", "ton": ton, "wert": ("−" if frei < 0 else "") + _eur(frei), "text": "frei bis Monatsende", "ziel": "Geld"})
+        elif frei < 0:
             ton = "kritisch"
             self.sag("Geld", ton, f"Du liegst diesen Monat [[{_eur(frei)} über deinem Spielraum]]. Jede weitere Ausgabe geht vom Ersparten ab.", "Geld")
         elif p and p.get("frei", 0) < 0:
@@ -147,7 +162,8 @@ class _Guide:
             ton = "achtung" if b.get("ampel") in ("gelb", "rot") else "gut"
             self.sag("Geld", ton, f"Du hast noch [[{_eur(frei)} frei]], das sind [[{_eur(je_tag)} pro Tag]] für {rest} Tage."
                      + (f" Bei üblichem Verlauf bleiben am Monatsende etwa {_eur(p['frei'])} übrig." if p else ""), "Geld")
-        self.ampeln.append({"bereich": "Geld", "ton": ton, "wert": ("−" if frei < 0 else "") + _eur(frei), "text": "frei diesen Monat" if frei >= 0 else "über dem Spielraum", "ziel": "Geld"})
+        if not isinstance(me, dict) or "frei" not in me:
+            self.ampeln.append({"bereich": "Geld", "ton": ton, "wert": ("−" if frei < 0 else "") + _eur(frei), "text": "frei diesen Monat" if frei >= 0 else "über dem Spielraum", "ziel": "Geld"})
         # Tempo gegenüber dem üblichen Monatsverlauf
         if v and v.get("ist") and v.get("ueblich") and len(v["ueblich"]) >= len(v["ist"]):
             ist, ueb = v["ist"][-1], v["ueblich"][len(v["ist"]) - 1]
@@ -161,7 +177,10 @@ class _Guide:
             self.sag("Geld", "achtung", f"Bei [[{k['name']}]] bist du mit {_eur(k['monat'])} schon [[{_eur(ueber)} über]] deinem Monatsschnitt"
                      + (f" – und der Monat hat noch {rest} Tage." if rest > 3 else "."), "Geld")
         # Girokonto und feste Posten
-        if p and p.get("giro_ende") is not None and p["giro_ende"] < 0:
+        if isinstance(me, dict) and "frei" in me:
+            if me["frei"] >= 0:      # das Minus-Risiko steckt schon in der Rechnung oben
+                self.ruhig.append("Girokonto")
+        elif p and p.get("giro_ende") is not None and p["giro_ende"] < 0:
             self.sag("Geld", "kritisch", f"Das Girokonto rutscht bis Monatsende voraussichtlich [[ins Minus (etwa −{_eur(p['giro_ende'])})]], weil noch {_eur(p.get('offen_fix', 0))} feste Posten abgehen.", "Geld")
         else:
             self.ruhig.append("Girokonto")

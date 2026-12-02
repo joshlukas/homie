@@ -551,3 +551,14 @@ details.rest p { margin: 6px 0 0; font-size: 14px; line-height: 1.5; white-space
 
 .einmalig { margin: -8px 0 18px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .einmalig b { color: var(--text); font-weight: 600; }
+
+/* „Bis Monatsende“: dieselbe Rechnung wie auf der Seite Finanzen */
+.rechnung{list-style:none;margin:0;padding:0}
+.rechnung li{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.rechnung li>div{min-width:0}
+.rechnung li>span{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums}
+.rechnung li.rein>span{color:var(--good)}
+.rechnung li.summe{border-top:2px solid var(--border-strong);margin-top:2px;padding-top:10px}
+.rechnung li.summe b,.rechnung li.summe>span{font-size:20px;font-weight:650}
+.rechnung li.summe.minus>span,.ausblick.minus b{color:var(--bad)}
+.ausblick{margin:10px 0 4px;line-height:1.5}.ausblick b{color:var(--good)}

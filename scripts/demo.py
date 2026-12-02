@@ -134,7 +134,13 @@ async def nd_finanzen(request):
         "prognose": {"ausgaben": prog, "frei": round(raum - prog, 2), "ueblich_gesamt": ueblich[-1], "offen_fix": 185.0, "offen_ein": 0.0, "giro_ende": 2210.0, "posten": [
             {"wer": "Miete", "betrag": -890.0, "gebucht": 1, "offen": 0, "tag": 1}, {"wer": "Stadtwerke", "betrag": -95.0, "gebucht": 1, "offen": 0, "tag": 5},
             {"wer": "Haftpflicht und Hausrat", "betrag": -42.0, "gebucht": 0, "offen": -42.0, "tag": 27}, {"wer": "Mobilfunk und Internet", "betrag": -58.0, "gebucht": 0, "offen": -58.0, "tag": 28},
-            {"wer": "Sparplan", "betrag": -85.0, "gebucht": 0, "offen": -85.0, "tag": 30}, {"wer": "Gehalt", "betrag": 3120.0, "gebucht": 1, "offen": 0, "tag": 28}]},
+            {"wer": "Sparplan", "betrag": -85.0, "gebucht": 0, "offen": -85.0, "tag": 30}, {"wer": "Gehalt", "betrag": 3120.0, "gebucht": 1, "offen": 0, "tag": 28}],
+            # Frei bis Monatsende: Girokonto − Kreditkarte − was noch abgeht + was noch reinkommt; minus übliche Ausgaben = übrig
+            "monatsende": {"giro": 2395.0, "giro_stand": tag(0), "karte": 412.8, "karte_stand": tag(1),
+                           "noch_ab": [{"wer": "Haftpflicht und Hausrat", "betrag": 42.0, "tag": 27}, {"wer": "Mobilfunk und Internet", "betrag": 58.0, "tag": 28},
+                                       {"wer": "Sparplan", "betrag": 85.0, "tag": 30}],
+                           "noch_rein": [], "frei": 1797.2, "ueblich_rest": round(max(prog - aus, 0), 2), "rest_tage": tage - HEUTE.day,
+                           "grundlage_monate": 6, "uebrig": round(1797.2 - max(prog - aus, 0), 2)}},
         "bilanz": {_monat(n): {"ein": 3120 + (180 if n == 0 else 0), "aus": -2600 - 70 * (n % 3) - (0 if n else -900), "netto": 3120 - 2600 - 70 * (n % 3) + (1080 if n == 0 else 0)} for n in range(5, -1, -1)},
         "letzte": [{"tag": tag(n), "wer": w, "zweck": "Kartenzahlung" if k == "Kreditkarte" else "Lastschrift", "betrag": b, "konto": k} for n, w, b, k in (
             (1, "Supermarkt am Ring", -62.40, "Kreditkarte"), (1, "Bäckerei Sonnenschein", -4.30, "Kreditkarte"), (2, "Stadtwerke", -95.00, "Girokonto"), (3, "Trattoria Da Mare", -14.50, "Kreditkarte"),

@@ -130,7 +130,24 @@ function render(d) {
   teil("Monatsverlauf", geldK, () => {
   if (F && F.konten && F.konten.length) {
     const B = F.budget, V = F.verlauf, PR = F.prognose, ampel = {gruen: "var(--good)", gelb: "var(--warn)", rot: "var(--bad)"};
-    if (B) {
+    const ME = PR && PR.monatsende && typeof PR.monatsende.frei === "number" && typeof PR.monatsende.uebrig === "number" ? PR.monatsende : null;
+    if (B && ME) {
+      // Vom echten Kontostand aus, Zeile für Zeile nachrechenbar (wie auf der Seite Finanzen)
+      window.__verlauf = V ? {V, B, PR, ME} : null;
+      const kurz = (w) => String(w || "").split(" - ")[0].trim() || "Unbekannt", wann = (t) => (typeof t === "number" ? `meist am ${t}.` : "über den Monat verteilt");
+      const zeile = (art, text, neben, betrag) => `<li class="${art}"><div><b>${esc(text)}</b><small>${esc(neben)}</small></div><span>${betrag}</span></li>`;
+      const Z = [zeile("start", "Girokonto heute", ME.giro_stand ? "Stand " + fmtDay(ME.giro_stand) : "", eur(ME.giro))];
+      if (ME.karte > 0) Z.push(zeile("ab", "Kreditkarte", "schon gekauft, noch nicht abgebucht", "− " + eur(ME.karte)));
+      for (const x of ME.noch_ab || []) Z.push(zeile("ab", kurz(x.wer), "kommt noch, " + wann(x.tag), "− " + eur(Math.abs(x.betrag))));
+      for (const x of ME.noch_rein || []) Z.push(zeile("rein", kurz(x.wer), "kommt noch rein, " + wann(x.tag), "+ " + eur(Math.abs(x.betrag))));
+      const minus = ME.uebrig < 0;
+      geldK.push(`<article class="card wide held" style="--c:var(--accent)"><h2><i></i>Bis Monatsende<em>${ME.rest_tage} Tage</em></h2>
+        <ul class="rechnung">${Z.join("")}<li class="summe${ME.frei < 0 ? " minus" : ""}"><div><b>Frei bis Monatsende</b><small>zum Ausgeben oder Sparen</small></div><span>${eur0(ME.frei)}</span></li></ul>
+        <p class="ausblick${minus ? " minus" : ""}">Gibst du so viel aus wie sonst (etwa ${eur0(ME.ueblich_rest)}), ${minus ? `<b>fehlen am Monatsende etwa ${eur0(-ME.uebrig)}</b>.` : `<b>bleiben am Monatsende etwa ${eur0(ME.uebrig)} übrig</b> – so viel kannst du sparen, ohne ins Minus zu rutschen.`}</p>
+        ${einmalig(B)}
+        ${V ? `<div class="chart" id="verlauf"></div>
+        <div class="legende"><span><i style="background:linear-gradient(90deg,#7c6cff,#ff5fa2)"></i>ausgegeben diesen Monat</span><span><i class="strich"></i>Prognose bis Monatsende</span><span><i class="punkte"></i>so lief es im Mittel der letzten Monate</span></div>` : ""}</article>`);
+    } else if (B) {
       const wort = {gruen: "im Rahmen", gelb: "etwas schneller als üblich", rot: B.frei < 0 ? "Monat überzogen" : "deutlich schneller als üblich"};
       const aus = B.ausgegeben, raum = B.spielraum, nochK = PR ? Math.max(PR.ausgaben - aus, 0) : 0;
       const kommt = Math.max(0, Math.min(nochK, raum - aus)), rest = Math.max(PR ? PR.frei : B.frei, 0);
@@ -246,7 +263,8 @@ function verlaufZeichnen() {
   const {V, B, PR} = X, W = Math.max(280, el.clientWidth), schmal = W < 560, H = schmal ? 250 : 330, L = 52, R = schmal ? 14 : 22, T = 34, Bo = 36;
   const z = (v) => Math.round(v).toLocaleString("de-DE") + " €";
   const ueb = V.ueblich.map(((mx) => (v) => (mx = Math.max(mx, v)))(0)), ist = V.ist, ende = PR ? PR.ausgaben : ist[ist.length - 1];
-  const roh = Math.max(B.spielraum, ende, ueb[ueb.length - 1]) * 1.14, schritt = roh > 2400 ? 1000 : roh > 1200 ? 500 : 250, ymax = Math.ceil(roh / schritt) * schritt;
+  const raum = X.ME ? 0 : B.spielraum;      // mit der Rechnung „Bis Monatsende“ gibt es keinen „Spielraum“ mehr
+  const roh = Math.max(raum, ende, ueb[ueb.length - 1]) * 1.14, schritt = roh > 2400 ? 1000 : roh > 1200 ? 500 : 250, ymax = Math.ceil(roh / schritt) * schritt;
   const x = (t) => L + (t - 1) / (V.tage - 1) * (W - L - R), y = (v) => T + (1 - v / ymax) * (H - T - Bo);
   const glatt = (a, t0 = 1) => {
     const P = a.map((v, i) => [x(i + t0), y(v)]), f = (n) => n.toFixed(1);
@@ -266,18 +284,18 @@ function verlaufZeichnen() {
   for (let v = 0; v <= ymax; v += schritt) g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="c-gitter${v ? "" : " null"}"/><text x="${L - 10}" y="${y(v) + 4}" text-anchor="end" class="c-achse">${v ? Math.round(v).toLocaleString("de-DE") : "0 €"}</text>`;
   [1, 5, 10, 15, 20, 25, V.tage].filter((t, i, a) => a.indexOf(t) === i && Math.abs(x(t) - x(V.heute)) > 40 && (t === V.tage || x(V.tage) - x(t) > 34)).forEach((t) => { g += `<text x="${x(t)}" y="${H - 10}" text-anchor="${t === 1 ? "start" : t === V.tage ? "end" : "middle"}" class="c-achse">${t}.</text>`; });
   const nah = ex - hx < 120;
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Bis heute ${z(ist[ist.length - 1])} ausgegeben, Prognose zum Monatsende ${z(ende)}, Spielraum ${z(B.spielraum)}">
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Bis heute ${z(ist[ist.length - 1])} ausgegeben, Prognose zum Monatsende ${z(ende)}${raum ? ", Spielraum " + z(raum) : ""}">
     <defs><linearGradient id="vl" x1="0" x2="1"><stop offset="0" stop-color="#7c6cff"/><stop offset=".6" stop-color="#ff5fa2"/><stop offset="1" stop-color="#ff8a6b"/></linearGradient>
     <linearGradient id="vf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b06bff" stop-opacity=".34"/><stop offset=".75" stop-color="#7c6cff" stop-opacity=".05"/><stop offset="1" stop-color="#7c6cff" stop-opacity="0"/></linearGradient>
     <filter id="vg" x="-10%" y="-40%" width="120%" height="180%"><feGaussianBlur stdDeviation="7"/></filter></defs>
     ${g}
-    <line x1="${L}" x2="${W - R}" y1="${ys}" y2="${ys}" class="c-raum"/><text x="${L + 8}" y="${ys - 8}" class="c-raumtext">Spielraum ${z(B.spielraum)}</text>
+    ${raum ? `<line x1="${L}" x2="${W - R}" y1="${ys}" y2="${ys}" class="c-raum"/><text x="${L + 8}" y="${ys - 8}" class="c-raumtext">Spielraum ${z(B.spielraum)}</text>` : ""}
     <path d="${glatt(ueb)}" class="c-ueb"/>
     <path d="${linie} L${hx.toFixed(1)} ${y0} L${x(1).toFixed(1)} ${y0} Z" fill="url(#vf)"/>
     <path d="${linie}" fill="none" stroke="url(#vl)" stroke-width="9" stroke-linecap="round" opacity=".5" filter="url(#vg)"/>
     <path d="${linie}" fill="none" stroke="url(#vl)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
     <line x1="${hx}" x2="${hx}" y1="${hy + 10}" y2="${y0}" class="c-heute"/><text x="${hx}" y="${H - 10}" text-anchor="middle" class="c-achse hell">heute</text>
-    ${PR ? `<path d="M${hx} ${hy} L${ex} ${ey}" class="c-prog"/><circle cx="${ex}" cy="${ey}" r="5.5" class="c-progpunkt"/>${blase(ex, ey, "≈ " + z(ende), "vor", !nah && ey - ys < 62 && ey - ys > -30 ? "unten" : "oben")}` : ""}
+    ${PR ? `<path d="M${hx} ${hy} L${ex} ${ey}" class="c-prog"/><circle cx="${ex}" cy="${ey}" r="5.5" class="c-progpunkt"/>${blase(ex, ey, "≈ " + z(ende), "vor", !nah && raum && ey - ys < 62 && ey - ys > -30 ? "unten" : "oben")}` : ""}
     <circle cx="${hx}" cy="${hy}" r="13" fill="#fff" opacity=".12"/><circle cx="${hx}" cy="${hy}" r="6.5" fill="#fff"/>
     ${blase(hx, hy, z(ist[ist.length - 1]), "ist", nah ? "links" : "oben")}
   </svg>`;

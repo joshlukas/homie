@@ -125,6 +125,34 @@ async def auszug_senden(basis: str, token: str, inhalt: bytes) -> dict:
         raise AssistentFehler("Der Notiz-Assistent ist gerade nicht erreichbar.") from e
 
 
+def _kurzname(wer) -> str:
+    """Empfänger so, wie man ihn nennen würde: „Funknetz - eine Marke der Beispiel AG“ → „Funknetz“."""
+    return str(wer or "").split(" - ")[0].strip()[:40] or "Unbekannt"
+
+
+def _monatsende(prognose) -> dict | None:
+    """„Frei bis Monatsende“ als Rechnung in Zeilen, die man mit der Banking-App nachprüfen kann:
+    Girokonto heute − Kreditkarte (gekauft, noch nicht abgebucht) − feste Posten, die noch kommen + Eingänge, die
+    noch kommen = frei bis Monatsende; minus übliche Ausgaben der restlichen Tage = voraussichtlich übrig.
+    None, wenn der Notiz-Assistent das (noch) nicht liefert – dann zeigt die Seite die ältere Monatsrechnung."""
+    me = prognose.get("monatsende") if isinstance(prognose, dict) else None
+    if not isinstance(me, dict) or not all(isinstance(me.get(k), (int, float)) for k in ("giro", "frei", "uebrig", "ueblich_rest")):
+        return None
+    wann = lambda t: f"kommt noch, meist am {t}." if isinstance(t, int) else "kommt noch, über den Monat verteilt"
+    zeilen = [{"text": "Girokonto heute", "neben": f"Stand {_datum(me.get('giro_stand'))}", "betrag": _euro(me["giro"]), "art": "start"}]
+    if isinstance(me.get("karte"), (int, float)) and me["karte"] > 0:
+        zeilen.append({"text": "Kreditkarte", "neben": "schon gekauft, noch nicht vom Girokonto abgebucht", "betrag": "− " + _euro(me["karte"]), "art": "ab"})
+    for x in me.get("noch_ab") or []:
+        if isinstance(x, dict) and isinstance(x.get("betrag"), (int, float)):
+            zeilen.append({"text": _kurzname(x.get("wer")), "neben": wann(x.get("tag")), "betrag": "− " + _euro(abs(x["betrag"])), "art": "ab"})
+    for x in me.get("noch_rein") or []:
+        if isinstance(x, dict) and isinstance(x.get("betrag"), (int, float)):
+            zeilen.append({"text": _kurzname(x.get("wer")), "neben": wann(x.get("tag")).replace("kommt noch", "kommt noch rein"), "betrag": "+ " + _euro(abs(x["betrag"])), "art": "rein"})
+    return {"zeilen": zeilen, "frei": _euro(me["frei"], 0), "frei_minus": me["frei"] < 0,
+            "ueblich": _euro(me["ueblich_rest"], 0), "rest_tage": me.get("rest_tage"), "monate": me.get("grundlage_monate"),
+            "uebrig": _euro(me["uebrig"], 0), "uebrig_minus": me["uebrig"] < 0}
+
+
 async def finanzen(basis: str, token: str) -> dict:
     """Alles für die Seite Finanzen: budget (Monatsverlauf, einmalige Ausgaben), konten, monate (letzte sechs mit
     Balkenanteilen), offen (erwartete Abbuchungen), abos, letzte Umsätze, vorschlaege (für die gemeinsame Abrechnung)
@@ -162,7 +190,7 @@ async def finanzen(basis: str, token: str) -> dict:
                     "minus": isinstance(k.get("saldo"), (int, float)) and k["saldo"] < 0, "stand": _datum(k.get("stand"))}
                    for k in roh.get("konten", [])],
         "monate": monate,
-        "giro_ende": _euro(prognose.get("giro_ende"), 0) if prognose.get("giro_ende") is not None else "",
+        "monatsende": _monatsende(prognose),
         "offen": [{"wer": p.get("wer", ""), "betrag": _euro(abs(p.get("offen", 0)), 0), "tag": p.get("tag")}
                   for p in prognose.get("posten", []) if p.get("offen")],
         "abos": [{"wer": a.get("wer", ""), "betrag": _euro(_betrag(a.get("je_monat")))} for a in roh.get("abos", [])],

@@ -80,3 +80,47 @@ class Netzplan(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+ME = {"giro": 2480.0, "giro_stand": "2026-12-02", "karte": 612.4, "karte_stand": "2026-12-02",
+      "noch_ab": [{"wer": "Fitness", "betrag": 78.6, "tag": None}, {"wer": "Funknetz - eine Marke der Beispiel AG", "betrag": 10.0, "tag": 21},
+                  {"wer": "Haushalt", "betrag": 900.0, "tag": 25}],
+      "noch_rein": [{"wer": "Eltern", "betrag": 150.0, "tag": 3}],
+      "frei": 1029.0, "ueblich_rest": 800.0, "rest_tage": 29, "grundlage_monate": 6, "uebrig": 229.0}
+
+
+class FreiBisMonatsende(unittest.TestCase):
+    def test_rechnung_zeile_fuer_zeile(self):
+        m = assistent._monatsende({"monatsende": ME})
+        self.assertEqual([(z["text"], z["betrag"]) for z in m["zeilen"]],
+                         [("Girokonto heute", "2.480,00 €"), ("Kreditkarte", "− 612,40 €"), ("Fitness", "− 78,60 €"),
+                          ("Funknetz", "− 10,00 €"), ("Haushalt", "− 900,00 €"), ("Eltern", "+ 150,00 €")])
+        self.assertEqual(m["zeilen"][2]["neben"], "kommt noch, über den Monat verteilt")
+        self.assertEqual(m["zeilen"][3]["neben"], "kommt noch, meist am 21.")
+        self.assertEqual((m["frei"], m["uebrig"], m["uebrig_minus"]), ("1.029 €", "229 €", False))
+        self.assertIsNone(assistent._monatsende({"giro_ende": 5}))      # ältere Lieferung: dann gibt es die Rechnung nicht
+
+    def test_seite_zeigt_die_rechnung(self):
+        import jinja2
+        from homie.config import PAKET
+        env = jinja2.Environment(loader=jinja2.FileSystemLoader(PAKET / "templates"), autoescape=True)
+        daten = {"monatsende": assistent._monatsende({"monatsende": ME}), "budget": None, "konten": [], "monate": [], "letzte": [],
+                 "offen": [{"wer": "Haushalt", "betrag": "900 €", "tag": 25}], "abos": [], "geteilt": None, "vorschlaege": [], "hinweis": ""}
+        html = env.get_template("finanzen.html").render(daten=daten, fehler="", meldung="", csrf="x", version="t", pfad="/m/finanzen", menue=[],
+                                                        eigene_seiten=[])
+        for erwartet in ("Bis Monatsende", "Girokonto heute", "− 612,40 €", "Frei bis Monatsende", "1.029 €",
+                         "bleiben am Monatsende etwa 229 € übrig", "auch Sparen"):
+            self.assertIn(erwartet, html)
+        self.assertNotIn("Kommt diesen Monat noch", html)      # steht schon in der Rechnung
+
+    def test_tagesguide_nennt_frei_und_uebrig(self):
+        from homie import guide
+        d = {"finanzen": {"budget": {"frei": 2025.0, "je_tag": 70, "rest_tage": 30, "ampel": "gruen"}, "prognose": {"monatsende": ME, "posten": []}}}
+        g = guide.erstellen(d, dt.datetime(2026, 12, 2, 9, 0, tzinfo=zone()))
+        geld = [h["text"] for h in g["hinweise"] if h["bereich"] == "Geld"]
+        self.assertTrue(any("1.029 € frei" in t and "229 € übrig" in t for t in geld), geld)
+        self.assertEqual([(a["wert"], a["text"]) for a in g["ampeln"] if a["bereich"] == "Geld"], [("1.029 €", "frei bis Monatsende")])
+        knapp = {**ME, "uebrig": -300.0}
+        d["finanzen"]["prognose"]["monatsende"] = knapp
+        g = guide.erstellen(d, dt.datetime(2026, 12, 2, 9, 0, tzinfo=zone()))
+        self.assertTrue(any("fehlen am Ende etwa 300 €" in h["text"] for h in g["hinweise"]))

@@ -31,16 +31,34 @@
   </ul>
 </div>
 {% endif %}
-{% if daten.budget %}
+{% if daten.monatsende %}{% set me = daten.monatsende %}
+<div class="glas rechnung">
+  <h2>Bis Monatsende</h2>
+  <ul>
+    {% for z in me.zeilen %}<li class="{{ z.art }}"><div><b>{{ z.text }}</b><small>{{ z.neben }}</small></div><span>{{ z.betrag }}</span></li>{% endfor %}
+    <li class="summe{% if me.frei_minus %} minus{% endif %}"><div><b>Frei bis Monatsende</b><small>zum Ausgeben oder Sparen</small></div><span>{{ me.frei }}</span></li>
+  </ul>
+  <p class="ausblick{% if me.uebrig_minus %} minus{% endif %}">
+    {% if me.uebrig_minus %}Gibst du in den restlichen {{ me.rest_tage }} Tagen so viel aus wie sonst (etwa {{ me.ueblich }}), <b>fehlen am Monatsende etwa {{ me.uebrig | replace('-', '') }}</b>.
+    {% else %}Gibst du in den restlichen {{ me.rest_tage }} Tagen so viel aus wie sonst (etwa {{ me.ueblich }}), <b>bleiben am Monatsende etwa {{ me.uebrig }} übrig</b> – so viel kannst du sparen, ohne ins Minus zu rutschen.{% endif %}
+  </p>
+  <details><summary>Woher „so viel wie sonst“ kommt</summary>
+    <p class="leiser klein">Gezählt wird alles, was du in den letzten {{ me.monate }} Monaten an denselben Tagen im Monat ausgegeben hast: Kartenkäufe
+    (am Tag des Kaufs), Überweisungen und Abbuchungen vom Girokonto – auch Sparen. Nicht doppelt gezählt werden die festen Posten oben und
+    Ausgaben, die du als einmalig markiert hast. Genommen wird der mittlere Monat, damit ein einzelner teurer Monat die Schätzung nicht verzerrt.
+    Ein fester Posten ist eine Ausgabe, die in mindestens drei der letzten vier Monate etwa gleich hoch kam (Miete, Rate, Vertrag).</p>
+  </details>
+</div>
+{% elif daten.budget %}
 <div class="kacheln">
   <div class="glas kachel ampel-{{ daten.budget.ampel }}"><b{% if daten.budget.minus %} class="minus"{% endif %}>{{ daten.budget.frei }}</b><span>noch frei diesen Monat</span></div>
   <div class="glas kachel"><b>{{ daten.budget.je_tag }}</b><span>je Tag{% if daten.budget.rest_tage is not none %} · noch {{ daten.budget.rest_tage }} Tage{% endif %}</span></div>
   <div class="glas kachel"><b>{{ daten.budget.ausgegeben }}</b><span>ausgegeben von {{ daten.budget.spielraum }}</span></div>
-  {% if daten.giro_ende %}<div class="glas kachel"><b>{{ daten.giro_ende }}</b><span>Girokonto am Monatsende (geschätzt)</span></div>{% endif %}
 </div>
-{% if daten.budget.einmalig %}
-<p class="leiser klein einmalig">Einmalig, nicht mitgezählt: <b>{{ daten.budget.einmalig.summe }}</b>{% for e in daten.budget.einmalig.posten %} · {% if daten.budget.einmalig.posten | length > 1 %}{{ e.betrag }} {% endif %}{{ e.grund or e.wer }}{% if e.grund and e.wer %} ({{ e.wer }}{% if e.tag %}, {{ e.tag }}{% endif %}){% elif e.tag %} ({{ e.tag }}){% endif %}{% endfor %}</p>
 {% endif %}
+
+{% if daten.budget and daten.budget.einmalig %}
+<p class="leiser klein einmalig">Einmalig, nicht mitgezählt: <b>{{ daten.budget.einmalig.summe }}</b>{% for e in daten.budget.einmalig.posten %} · {% if daten.budget.einmalig.posten | length > 1 %}{{ e.betrag }} {% endif %}{{ e.grund or e.wer }}{% if e.grund and e.wer %} ({{ e.wer }}{% if e.tag %}, {{ e.tag }}{% endif %}){% elif e.tag %} ({{ e.tag }}){% endif %}{% endfor %}</p>
 {% endif %}
 
 <div class="spalten">
@@ -82,7 +100,7 @@
       </ul>
     </div>
     {% endif %}
-    {% if daten.offen %}
+    {% if daten.offen and not daten.monatsende %}
     <h2 class="gruppe"><span>Kommt diesen Monat noch</span></h2>
     <div class="glas tagkarte">
       <ul class="buchungen">
