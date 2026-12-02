@@ -124,3 +124,14 @@ class FreiBisMonatsende(unittest.TestCase):
         d["finanzen"]["prognose"]["monatsende"] = knapp
         g = guide.erstellen(d, dt.datetime(2026, 12, 2, 9, 0, tzinfo=zone()))
         self.assertTrue(any("fehlen am Ende etwa 300 €" in h["text"] for h in g["hinweise"]))
+
+
+class KartenAbrechnung(unittest.TestCase):
+    def test_karte_wie_bei_der_bank_aufgeteilt(self):
+        me = {**ME, "karte_abrechnung": {"jetzt": 400.0, "tag": 8, "spaeter": 212.4, "spaeter_ab": "2026-11-10", "bezahlt": False}}
+        z = assistent._monatsende({"monatsende": me})["zeilen"]
+        self.assertEqual([(x["text"], x["betrag"], x["neben"]) for x in z[1:3]],
+                         [("Kreditkarte, Abrechnung", "− 400,00 €", "wird meist am 8. abgebucht"),
+                          ("Kreditkarte, noch nicht abgerechnet", "− 212,40 €", "Käufe seit 10.11. – schon ausgegeben, Abbuchung nächsten Monat")])
+        bezahlt = {**ME, "karte_abrechnung": {"jetzt": 0.0, "tag": 8, "spaeter": 612.4, "spaeter_ab": None, "bezahlt": True}}
+        self.assertEqual([x["text"] for x in assistent._monatsende({"monatsende": bezahlt})["zeilen"]][1:2], ["Kreditkarte, noch nicht abgerechnet"])

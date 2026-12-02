@@ -137,7 +137,12 @@ function render(d) {
       const kurz = (w) => String(w || "").split(" - ")[0].trim() || "Unbekannt", wann = (t) => (typeof t === "number" ? `meist am ${t}.` : "über den Monat verteilt");
       const zeile = (art, text, neben, betrag) => `<li class="${art}"><div><b>${esc(text)}</b><small>${esc(neben)}</small></div><span>${betrag}</span></li>`;
       const Z = [zeile("start", "Girokonto heute", ME.giro_stand ? "Stand " + fmtDay(ME.giro_stand) : "", eur(ME.giro))];
-      if (ME.karte > 0) Z.push(zeile("ab", "Kreditkarte", "schon gekauft, noch nicht abgebucht", "− " + eur(ME.karte)));
+      const KA = ME.karte_abrechnung;
+      if (KA && typeof KA.jetzt === "number" && typeof KA.spaeter === "number") {
+        // wie bei der Bank: abgerechnet (diesen Monat abgebucht) und noch nicht abgerechnet (nächste Abrechnung)
+        if (KA.jetzt > 0) Z.push(zeile("ab", "Kreditkarte, Abrechnung", typeof KA.tag === "number" ? `wird meist am ${KA.tag}. abgebucht` : "wird diesen Monat abgebucht", "− " + eur(KA.jetzt)));
+        if (KA.spaeter > 0) Z.push(zeile("ab", "Kreditkarte, noch nicht abgerechnet", (KA.spaeter_ab ? "Käufe seit " + fmtDay(KA.spaeter_ab) + " – " : "") + "Abbuchung nächsten Monat", "− " + eur(KA.spaeter)));
+      } else if (ME.karte > 0) Z.push(zeile("ab", "Kreditkarte", "schon gekauft, noch nicht abgebucht", "− " + eur(ME.karte)));
       for (const x of ME.noch_ab || []) Z.push(zeile("ab", kurz(x.wer), "kommt noch, " + wann(x.tag), "− " + eur(Math.abs(x.betrag))));
       for (const x of ME.noch_rein || []) Z.push(zeile("rein", kurz(x.wer), "kommt noch rein, " + wann(x.tag), "+ " + eur(Math.abs(x.betrag))));
       const minus = ME.uebrig < 0;

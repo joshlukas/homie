@@ -140,7 +140,17 @@ def _monatsende(prognose) -> dict | None:
         return None
     wann = lambda t: f"kommt noch, meist am {t}." if isinstance(t, int) else "kommt noch, über den Monat verteilt"
     zeilen = [{"text": "Girokonto heute", "neben": f"Stand {_datum(me.get('giro_stand'))}", "betrag": _euro(me["giro"]), "art": "start"}]
-    if isinstance(me.get("karte"), (int, float)) and me["karte"] > 0:
+    ka = me.get("karte_abrechnung") if isinstance(me.get("karte_abrechnung"), dict) else None
+    if ka and all(isinstance(ka.get(k), (int, float)) for k in ("jetzt", "spaeter")):
+        # wie bei der Bank: abgerechnet (wird diesen Monat abgebucht) und noch nicht abgerechnet (nächste Abrechnung)
+        if ka["jetzt"] > 0:
+            zeilen.append({"text": "Kreditkarte, Abrechnung", "neben": f"wird meist am {ka['tag']}. abgebucht" if isinstance(ka.get("tag"), int) else "wird diesen Monat abgebucht",
+                           "betrag": "− " + _euro(ka["jetzt"]), "art": "ab"})
+        if ka["spaeter"] > 0:
+            ab = f" seit {_datum(ka.get('spaeter_ab'))[:-4]}" if ka.get("spaeter_ab") else ""
+            zeilen.append({"text": "Kreditkarte, noch nicht abgerechnet", "neben": f"Käufe{ab} – schon ausgegeben, Abbuchung nächsten Monat",
+                           "betrag": "− " + _euro(ka["spaeter"]), "art": "ab"})
+    elif isinstance(me.get("karte"), (int, float)) and me["karte"] > 0:
         zeilen.append({"text": "Kreditkarte", "neben": "schon gekauft, noch nicht vom Girokonto abgebucht", "betrag": "− " + _euro(me["karte"]), "art": "ab"})
     for x in me.get("noch_ab") or []:
         if isinstance(x, dict) and isinstance(x.get("betrag"), (int, float)):
