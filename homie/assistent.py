@@ -132,7 +132,7 @@ def _kurzname(wer) -> str:
 
 def _monatsende(prognose) -> dict | None:
     """„Frei bis Monatsende“ als Rechnung in Zeilen, die man mit der Banking-App nachprüfen kann:
-    Girokonto heute − Kreditkarte (gekauft, noch nicht abgebucht) − feste Posten, die noch kommen + Eingänge, die
+    Girokonto heute − Kreditkarten-Abrechnung dieses Monats − Kartenkäufe dieses Monats − feste Posten, die noch kommen + Eingänge, die
     noch kommen = frei bis Monatsende; minus übliche Ausgaben der restlichen Tage = voraussichtlich übrig.
     None, wenn der Notiz-Assistent das (noch) nicht liefert – dann zeigt die Seite die ältere Monatsrechnung."""
     me = prognose.get("monatsende") if isinstance(prognose, dict) else None
@@ -141,15 +141,15 @@ def _monatsende(prognose) -> dict | None:
     wann = lambda t: f"kommt noch, meist am {t}." if isinstance(t, int) else "kommt noch, über den Monat verteilt"
     zeilen = [{"text": "Girokonto heute", "neben": f"Stand {_datum(me.get('giro_stand'))}", "betrag": _euro(me["giro"]), "art": "start"}]
     ka = me.get("karte_abrechnung") if isinstance(me.get("karte_abrechnung"), dict) else None
-    if ka and all(isinstance(ka.get(k), (int, float)) for k in ("jetzt", "spaeter")):
-        # wie bei der Bank: abgerechnet (wird diesen Monat abgebucht) und noch nicht abgerechnet (nächste Abrechnung)
+    if ka and all(isinstance(ka.get(k), (int, float)) for k in ("jetzt", "monat")):
+        # Abgezogen wird, was diesen Monat vom Girokonto geht (die Abrechnung), und was diesen Monat mit Karte gekauft wurde.
+        # Käufe aus dem Vormonat, die erst nächsten Monat abgebucht werden, gehören in den nächsten Monat.
         if ka["jetzt"] > 0:
             zeilen.append({"text": "Kreditkarte, Abrechnung", "neben": f"wird meist am {ka['tag']}. abgebucht" if isinstance(ka.get("tag"), int) else "wird diesen Monat abgebucht",
                            "betrag": "− " + _euro(ka["jetzt"]), "art": "ab"})
-        if ka["spaeter"] > 0:
-            ab = f" seit {_datum(ka.get('spaeter_ab'))[:-4]}" if ka.get("spaeter_ab") else ""
-            zeilen.append({"text": "Kreditkarte, noch nicht abgerechnet", "neben": f"Käufe{ab} – schon ausgegeben, Abbuchung nächsten Monat",
-                           "betrag": "− " + _euro(ka["spaeter"]), "art": "ab"})
+        if ka["monat"] > 0:
+            zeilen.append({"text": "Kreditkarte, Käufe diesen Monat", "neben": "zählen sofort, abgebucht wird nächsten Monat",
+                           "betrag": "− " + _euro(ka["monat"]), "art": "ab"})
     elif isinstance(me.get("karte"), (int, float)) and me["karte"] > 0:
         zeilen.append({"text": "Kreditkarte", "neben": "schon gekauft, noch nicht vom Girokonto abgebucht", "betrag": "− " + _euro(me["karte"]), "art": "ab"})
     for x in me.get("noch_ab") or []:
@@ -166,7 +166,7 @@ def _monatsende(prognose) -> dict | None:
 async def finanzen(basis: str, token: str) -> dict:
     """Alles für die Seite Finanzen: budget (Monatsverlauf, einmalige Ausgaben), konten, monate (letzte sechs mit
     Balkenanteilen), offen (erwartete Abbuchungen), abos, letzte Umsätze, vorschlaege (für die gemeinsame Abrechnung)
-    und geteilt (siehe geteilt). Beträge kommen als fertiger Text („1.990 €“), „–“ wenn eine Zahl fehlt."""
+    und geteilt (siehe geteilt). Beträge kommen als fertiger Text („1.234 €“), „–“ wenn eine Zahl fehlt."""
     roh, teilen = await asyncio.gather(_holen(basis, token, "/api/finanzen"), geteilt(basis, token))
     offen = roh.get("cospend_offen") or {}
     budget, prognose = roh.get("budget") or {}, roh.get("prognose") or {}

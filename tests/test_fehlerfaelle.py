@@ -83,21 +83,21 @@ if __name__ == "__main__":
 
 
 ME = {"giro": 2480.0, "giro_stand": "2026-12-02", "karte": 612.4, "karte_stand": "2026-12-02",
-      "noch_ab": [{"wer": "Fitness", "betrag": 78.6, "tag": None}, {"wer": "Funknetz - eine Marke der Beispiel AG", "betrag": 10.0, "tag": 21},
-                  {"wer": "Haushalt", "betrag": 900.0, "tag": 25}],
-      "noch_rein": [{"wer": "Eltern", "betrag": 150.0, "tag": 3}],
-      "frei": 1029.0, "ueblich_rest": 800.0, "rest_tage": 29, "grundlage_monate": 6, "uebrig": 229.0}
+      "noch_ab": [{"wer": "Fitness", "betrag": 55.0, "tag": None}, {"wer": "Funknetz - eine Marke der Beispiel AG", "betrag": 12.0, "tag": 14},
+                  {"wer": "Haushalt", "betrag": 760.0, "tag": 27}],
+      "noch_rein": [{"wer": "Eltern", "betrag": 120.0, "tag": 5}],
+      "frei": 1160.6, "ueblich_rest": 800.0, "rest_tage": 29, "grundlage_monate": 6, "uebrig": 360.6}
 
 
 class FreiBisMonatsende(unittest.TestCase):
     def test_rechnung_zeile_fuer_zeile(self):
         m = assistent._monatsende({"monatsende": ME})
         self.assertEqual([(z["text"], z["betrag"]) for z in m["zeilen"]],
-                         [("Girokonto heute", "2.480,00 €"), ("Kreditkarte", "− 612,40 €"), ("Fitness", "− 78,60 €"),
-                          ("Funknetz", "− 10,00 €"), ("Haushalt", "− 900,00 €"), ("Eltern", "+ 150,00 €")])
+                         [("Girokonto heute", "2.480,00 €"), ("Kreditkarte", "− 612,40 €"), ("Fitness", "− 55,00 €"),
+                          ("Funknetz", "− 12,00 €"), ("Haushalt", "− 760,00 €"), ("Eltern", "+ 120,00 €")])
         self.assertEqual(m["zeilen"][2]["neben"], "kommt noch, über den Monat verteilt")
-        self.assertEqual(m["zeilen"][3]["neben"], "kommt noch, meist am 21.")
-        self.assertEqual((m["frei"], m["uebrig"], m["uebrig_minus"]), ("1.029 €", "229 €", False))
+        self.assertEqual(m["zeilen"][3]["neben"], "kommt noch, meist am 14.")
+        self.assertEqual((m["frei"], m["uebrig"], m["uebrig_minus"]), ("1.161 €", "361 €", False))
         self.assertIsNone(assistent._monatsende({"giro_ende": 5}))      # ältere Lieferung: dann gibt es die Rechnung nicht
 
     def test_seite_zeigt_die_rechnung(self):
@@ -105,11 +105,11 @@ class FreiBisMonatsende(unittest.TestCase):
         from homie.config import PAKET
         env = jinja2.Environment(loader=jinja2.FileSystemLoader(PAKET / "templates"), autoescape=True)
         daten = {"monatsende": assistent._monatsende({"monatsende": ME}), "budget": None, "konten": [], "monate": [], "letzte": [],
-                 "offen": [{"wer": "Haushalt", "betrag": "900 €", "tag": 25}], "abos": [], "geteilt": None, "vorschlaege": [], "hinweis": ""}
+                 "offen": [{"wer": "Haushalt", "betrag": "760 €", "tag": 27}], "abos": [], "geteilt": None, "vorschlaege": [], "hinweis": ""}
         html = env.get_template("finanzen.html").render(daten=daten, fehler="", meldung="", csrf="x", version="t", pfad="/m/finanzen", menue=[],
                                                         eigene_seiten=[])
-        for erwartet in ("Bis Monatsende", "Girokonto heute", "− 612,40 €", "Frei bis Monatsende", "1.029 €",
-                         "bleiben am Monatsende etwa 229 € übrig", "auch Sparen"):
+        for erwartet in ("Bis Monatsende", "Girokonto heute", "− 612,40 €", "Frei bis Monatsende", "1.161 €",
+                         "bleiben am Monatsende etwa 361 € übrig", "auch Sparen"):
             self.assertIn(erwartet, html)
         self.assertNotIn("Kommt diesen Monat noch", html)      # steht schon in der Rechnung
 
@@ -118,8 +118,8 @@ class FreiBisMonatsende(unittest.TestCase):
         d = {"finanzen": {"budget": {"frei": 2025.0, "je_tag": 70, "rest_tage": 30, "ampel": "gruen"}, "prognose": {"monatsende": ME, "posten": []}}}
         g = guide.erstellen(d, dt.datetime(2026, 12, 2, 9, 0, tzinfo=zone()))
         geld = [h["text"] for h in g["hinweise"] if h["bereich"] == "Geld"]
-        self.assertTrue(any("1.029 € frei" in t and "229 € übrig" in t for t in geld), geld)
-        self.assertEqual([(a["wert"], a["text"]) for a in g["ampeln"] if a["bereich"] == "Geld"], [("1.029 €", "frei bis Monatsende")])
+        self.assertTrue(any("1.161 € frei" in t and "361 € übrig" in t for t in geld), geld)
+        self.assertEqual([(a["wert"], a["text"]) for a in g["ampeln"] if a["bereich"] == "Geld"], [("1.161 €", "frei bis Monatsende")])
         knapp = {**ME, "uebrig": -300.0}
         d["finanzen"]["prognose"]["monatsende"] = knapp
         g = guide.erstellen(d, dt.datetime(2026, 12, 2, 9, 0, tzinfo=zone()))
@@ -127,11 +127,12 @@ class FreiBisMonatsende(unittest.TestCase):
 
 
 class KartenAbrechnung(unittest.TestCase):
-    def test_karte_wie_bei_der_bank_aufgeteilt(self):
-        me = {**ME, "karte_abrechnung": {"jetzt": 400.0, "tag": 8, "spaeter": 212.4, "spaeter_ab": "2026-11-10", "bezahlt": False}}
+    def test_nur_faellige_abrechnung_und_kaeufe_dieses_monats(self):
+        me = {**ME, "karte_abrechnung": {"jetzt": 400.0, "tag": 8, "monat": 21.5, "naechster": 190.9, "bezahlt": False}}
         z = assistent._monatsende({"monatsende": me})["zeilen"]
-        self.assertEqual([(x["text"], x["betrag"], x["neben"]) for x in z[1:3]],
-                         [("Kreditkarte, Abrechnung", "− 400,00 €", "wird meist am 8. abgebucht"),
-                          ("Kreditkarte, noch nicht abgerechnet", "− 212,40 €", "Käufe seit 10.11. – schon ausgegeben, Abbuchung nächsten Monat")])
-        bezahlt = {**ME, "karte_abrechnung": {"jetzt": 0.0, "tag": 8, "spaeter": 612.4, "spaeter_ab": None, "bezahlt": True}}
-        self.assertEqual([x["text"] for x in assistent._monatsende({"monatsende": bezahlt})["zeilen"]][1:2], ["Kreditkarte, noch nicht abgerechnet"])
+        self.assertEqual([(x["text"], x["betrag"]) for x in z[1:3]],
+                         [("Kreditkarte, Abrechnung", "− 400,00 €"), ("Kreditkarte, Käufe diesen Monat", "− 21,50 €")])
+        self.assertEqual(z[1]["neben"], "wird meist am 8. abgebucht")
+        self.assertNotIn("190,90", str(z))      # Vormonats-Käufe, die erst nächsten Monat abgehen, zählen hier nicht
+        bezahlt = {**ME, "karte_abrechnung": {"jetzt": 0.0, "tag": 8, "monat": 21.5, "naechster": 0.0, "bezahlt": True}}
+        self.assertEqual([x["text"] for x in assistent._monatsende({"monatsende": bezahlt})["zeilen"]][1:2], ["Kreditkarte, Käufe diesen Monat"])
