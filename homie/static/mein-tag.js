@@ -35,11 +35,15 @@ function render(d) {
     const g = G.geld, k = $("#geldkopf");
     k.hidden = !g;
     if (!g) return;
-    k.className = "geldkopf " + (g.ton || "");
+    k.className = "karte geldkopf " + (g.ton || "");
     const vor2 = new Date(); vor2.setDate(vor2.getDate() - 2);
-    const stand = g.stand && g.stand <= iso(vor2) ? ` · Kontostand vom ${kurzTag(g.stand)}` : "";
-    k.innerHTML = g.frei < 0 ? `<b>−${eur0(-g.frei)}</b><span>fehlen bis Monatsende${esc(stand)}</span>`
-      : `<b>${eur0(g.frei)} <small>frei</small></b><span>${eur0(g.je_tag)} pro Tag bis Monatsende${esc(stand)}</span>`;
+    const stand = g.stand && g.stand <= iso(vor2) ? `<em>Stand ${esc(kurzTag(g.stand))}</em>` : "";
+    // Der Balken teilt das freie Geld: was bis Monatsende üblicherweise noch ausgegeben wird und was dann übrig bleibt.
+    const m = ((d.finanzen || {}).prognose || {}).monatsende || {}, ueb = Number(m.ueblich_rest), rest = Number(m.uebrig);
+    const balken = g.frei > 0 && ueb >= 0 && Number.isFinite(rest) ? `<i class="geldbalken" aria-hidden="true"><u style="width:${Math.min(100, Math.round(100 * ueb / g.frei))}%"></u></i>
+      <span class="leg"><span>üblich noch ${eur0(ueb)}</span><span class="${rest < 0 ? "fehlt" : ""}">${rest < 0 ? "es fehlen " + eur0(-rest) : "übrig " + eur0(rest)}</span></span>` : "";
+    k.innerHTML = `<span class="oben"><span>${g.frei < 0 ? "Fehlt bis Monatsende" : "Frei bis Monatsende"}</span>${stand}</span>
+      <span class="zahl"><b>${eur0(Math.abs(g.frei))}</b>${g.frei < 0 ? "" : `<small>${eur0(g.je_tag)} pro Tag</small>`}</span>${balken}`;
   });
 
   // Nur was Aufmerksamkeit braucht; ist alles im Rahmen, steht hier nichts.
@@ -50,10 +54,11 @@ function render(d) {
 
   teil("Als Nächstes", () => {
     const heute = iso(new Date()), m = new Date(); m.setDate(m.getDate() + 1);
-    const wann = (a) => (!a.tag ? "" : a.tag === heute ? "heute" : a.tag === iso(m) ? "morgen" : kurzTag(a.tag)) + (a.wann ? " " + a.wann : "");
+    const wann = (a) => [a.tag === heute ? "heute" : a.tag === iso(m) ? "morgen" : "", a.wann ? a.wann + " Uhr" : ""].filter(Boolean).join(", ");
     const L = G.agenda.filter((a) => a.art !== "posten");          // Abbuchungen stehen in der Rechnung unter „Geld“
-    const rest = L.slice(3);                                        // der Ort eines Termins steht nur in der aufgeklappten Liste
-    const zeile = (a, i, alle) => `<li class="${a.dringend ? "dringend" : ""}"><span>${esc(a.titel)}${a.zusatz && a.zusatz !== "Aufgabe" && (alle === rest || a.art !== "termin") ? `<small>${esc(a.zusatz)}</small>` : ""}</span><time>${esc(wann(a))}</time></li>`;
+    const rest = L.slice(3);
+    const blatt = (a) => { if (!a.tag) return `<i class="kal leer"></i>`; const t = new Date(a.tag + "T12:00"); return `<i class="kal${a.tag === heute ? " heute" : ""}"><small>${t.toLocaleDateString("de-DE", {weekday: "short"}).replace(".", "")}</small>${t.getDate()}</i>`; };
+    const zeile = (a) => `<li class="${a.dringend ? "dringend" : ""}">${blatt(a)}<span>${esc(a.titel)}<small>${esc([wann(a), a.zusatz !== "Aufgabe" ? a.zusatz : ""].filter(Boolean).join(" · "))}</small></span></li>`;
     $("#agenda").innerHTML = `<h2>Als Nächstes</h2>` + (L.length ? `<ul class="zeilen">${L.slice(0, 3).map(zeile).join("")}</ul>` : `<p class="empty">In den nächsten sieben Tagen steht nichts an.</p>`)
       + (rest.length ? `<details${agendaOffen ? " open" : ""}><summary>${rest.length} weitere</summary><ul class="zeilen">${rest.map(zeile).join("")}</ul></details>` : "");
     const auf = $("#agenda details");
@@ -61,8 +66,17 @@ function render(d) {
   });
 
   teil("Training und Schritte", () => {
-    const zeile = (name, weg, text) => { const t = G.ampeln.find((a) => a.bereich === name); return t ? `<a class="zeile" href="${weg}"><span>${name}</span><span class="${esc(t.ton)}">${esc(text(t))}</span></a>` : ""; };
-    $("#koerper").innerHTML = zeile("Training", "/m/gesundheit/training", (t) => `${t.wert} ${t.text}`) + zeile("Schritte", "/m/gesundheit", (t) => `${t.wert} ${t.text}`);
+    const g = d.gesundheit || {}, hier = iso(new Date()), ampel = (n) => G.ampeln.find((a) => a.bereich === n);
+    const kachel = (a, weg, name, zahl, neben, bild) => a ? `<a class="karte kachel ${esc(a.ton)}" href="${weg}"><span>${name}</span><b>${esc(zahl)} <small>${esc(neben)}</small></b>${bild}</a>` : "";
+    // Training: die Woche als sieben Punkte. Schritte: die letzten sieben Tage als Säulen.
+    const mo = new Date(); mo.setDate(mo.getDate() - ((mo.getDay() + 6) % 7));
+    const hat = new Set((g.training_alle || g.training || []).map((x) => x.tag));
+    const woche = [..."MDMDFSS"].map((b, i) => { const t = new Date(mo); t.setDate(mo.getDate() + i); const k = iso(t); return `<i class="${hat.has(k) ? "hat" : ""}${k === hier ? " heute" : ""}">${b}</i>`; }).join("");
+    const L = (g.tage || []).slice(-7), hoch = Math.max(1, ...L.map((t) => t.schritte || 0));
+    const saeulen = L.map((t) => `<i class="${t.tag === hier ? "heute" : ""}" style="height:${Math.max(6, Math.round(100 * (t.schritte || 0) / hoch))}%"></i>`).join("");
+    const t = ampel("Training"), s = ampel("Schritte");
+    $("#koerper").innerHTML = kachel(t, "/m/gesundheit/training", "Training", t && t.wert, "", `<span class="woche" aria-hidden="true">${woche}</span>`)
+      + kachel(s, "/m/gesundheit", "Schritte", s && s.wert, s ? s.text.replace("heute · Schnitt", "Ø") : "", `<span class="saeulen" aria-hidden="true">${saeulen}</span>`);
   });
 
   teil("Entscheidungen", () => { fragen = sammeln(d, G).filter((f) => !erledigt.has(f.art + f.id)); frageZeigen(); });

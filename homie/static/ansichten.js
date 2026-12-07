@@ -104,7 +104,7 @@ function trainingZeichnen() {
   T.alle.forEach((x) => (jeTag[x.tag] = jeTag[x.tag] || []).push(x));
   const anzahl = (anfang) => T.alle.filter((x) => x.tag.startsWith(anfang)).length;
   const mo = new Date(heute); mo.setDate(heute.getDate() - ((heute.getDay() + 6) % 7));
-  const woche = T.alle.filter((x) => x.tag >= iso(mo)).length;
+  const woche = T.alle.filter((x) => x.tag >= iso(mo)).length, stunden = Math.round(T.alle.filter((x) => x.tag.startsWith(jahr + "-")).reduce((a, x) => a + (x.dauer_min || 0), 0) / 60);
   if (!T.tag || !T.tag.startsWith(T.monat)) T.tag = Object.keys(jeTag).filter((k) => k.startsWith(T.monat)).sort().pop() || null;
   const erster = new Date(mj, mm - 1, 1), start = new Date(erster); start.setDate(1 - ((erster.getDay() + 6) % 7));
   let zellen = "";
@@ -115,14 +115,15 @@ function trainingZeichnen() {
     zellen += tage.map((d) => {
       const k = iso(d), tr = jeTag[k], kl = `trtag${d.getMonth() === mm - 1 ? "" : " aussen"}${tr ? " hat" : ""}${k === hIso ? " heute" : ""}${k > hIso ? " zukunft" : ""}`;
       if (tr) n += tr.length;
-      return tr && d.getMonth() === mm - 1 ? `<button type="button" class="${kl}" data-trt="${k}" aria-pressed="${k === T.tag}" aria-label="${d.getDate()}., Training">${d.getDate()}</button>` : `<div class="${kl}">${d.getDate()}</div>`;
+      const min = tr ? tr.reduce((a, x) => a + (x.dauer_min || 0), 0) : 0, inhalt = `<b>${d.getDate()}</b>${tr ? `<small>${min ? min + " min" : "✓"}</small>` : ""}`;
+      return tr && d.getMonth() === mm - 1 ? `<button type="button" class="${kl}" data-trt="${k}" aria-pressed="${k === T.tag}" aria-label="${d.getDate()}., Training${min ? ", " + min + " Minuten" : ""}">${inhalt}</button>` : `<div class="${kl}">${inhalt}</div>`;
     }).join("") + `<div class="trwoche${n >= 3 ? " voll" : ""}">${tage[0] > heute ? "" : n + "/3"}</div>`;
   }
   const monate = [...Array(12)].map((_, i) => { const k = `${mj}-${String(i + 1).padStart(2, "0")}`; return {k, n: anzahl(k), name: new Date(mj, i, 1).toLocaleDateString("de-DE", {month: "short"}).replace(".", "")}; });
   const maxM = Math.max(1, ...monate.map((m) => m.n)), jahre = [...new Set(T.alle.map((x) => x.tag.slice(0, 4)).concat(String(jahr)))].sort();
   const text = (jeTag[T.tag] || []).map((x) => `${esc(x.art || "Training")}${x.titel && x.titel !== x.art ? " · " + esc(x.titel) : ""}${x.dauer_min ? " · " + esc(x.dauer_min) + " min" : ""}`).join("<br>");
   el.innerHTML = `
-    <p class="trzahlen"><b>${woche} von 3</b> diese Woche · <b>${anzahl(hIso.slice(0, 7))}</b> diesen Monat · <b>${anzahl(jahr + "-")}</b> in ${jahr}</p>
+    <p class="trzahlen"><b>${woche} von 3</b> diese Woche · <b>${anzahl(hIso.slice(0, 7))}</b> diesen Monat · <b>${anzahl(jahr + "-")}</b> in ${jahr}${stunden ? ` (${stunden} Stunden)` : ""}</p>
     <div class="trflex">
       <div>
         <div class="trkopf"><button data-trm="-1" aria-label="Monat zurück">‹</button><strong>${erster.toLocaleDateString("de-DE", {month: "long", year: "numeric"})}</strong><button data-trm="1" aria-label="Monat vor"${T.monat >= hIso.slice(0, 7) ? " disabled" : ""}>›</button></div>

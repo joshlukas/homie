@@ -399,18 +399,19 @@ details.mehr .card{ -webkit-backdrop-filter: none; backdrop-filter: none; }
 /* ---------- Trainingskalender: eine Zeile mit Zahlen, der Monat, das Jahr ---------- */
 .trzahlen { margin: 0 0 18px; color: var(--muted); font-size: 15px; }
 .trzahlen b { color: var(--text); font-weight: 650; }
-.trflex { display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: 20px 56px; align-items: start; }
+.trflex { display: grid; grid-template-columns: minmax(0, 500px) minmax(0, 1fr); gap: 20px 48px; align-items: start; }
 .trkopf { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .trkopf strong { font: 600 17px var(--display); }
 .trkopf button { width: 38px; height: 38px; border: 0; border-radius: 50%; background: none; color: var(--text); font-size: 22px; line-height: 1; cursor: pointer; }
 .trkopf button:disabled { opacity: 0.25; cursor: default; }
 .trkopf button:not(:disabled):hover { background: rgba(255, 255, 255, 0.08); }
-.trraster { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)) 34px; gap: 4px; justify-items: center; align-items: center; }
+.trraster { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)) 34px; gap: 5px; align-items: center; text-align: center; }
 .trraster > span { font-size: 12px; color: var(--faint); }
-.trtag { width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: none; color: var(--muted); font: 500 14px var(--body); font-variant-numeric: tabular-nums; }
-.trtag.aussen { opacity: 0.35; }
-.trtag.zukunft { color: var(--faint); }
-.trtag.hat { background: #6a5cff; color: #fff; font-weight: 650; cursor: pointer; }
+.trtag { height: 48px; min-width: 0; padding: 0; border: 0; border-radius: 13px; display: grid; place-content: center; gap: 3px; background: rgba(255, 255, 255, 0.05); color: var(--muted); font-family: var(--body); text-align: center; }
+.trtag b { font: 600 15px/1 var(--display); font-variant-numeric: tabular-nums; } .trtag small { margin: 0; font-size: 10.5px; line-height: 1; white-space: nowrap; color: inherit; }
+.trtag.zukunft { background: none; color: var(--faint); }
+.trtag.hat { background: linear-gradient(140deg, #6a5cff, #9a5cff); color: #fff; cursor: pointer; }
+.trtag.aussen { opacity: 0.4; }
 .trtag.heute { box-shadow: 0 0 0 2px var(--text) inset; }
 .trtag[aria-pressed="true"] { box-shadow: 0 0 0 2px #fff; }
 .trwoche { font-size: 13px; color: var(--faint); font-variant-numeric: tabular-nums; }
@@ -423,10 +424,10 @@ details.mehr .card{ -webkit-backdrop-filter: none; backdrop-filter: none; }
 .trsaeulen { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; height: 170px; }
 .trsaeulen button { display: grid; grid-template-rows: 18px 1fr 20px; justify-items: center; align-items: end; gap: 3px; padding: 0; border: 0; background: none; color: var(--faint); font: 500 11.5px var(--body); cursor: pointer; min-width: 0; }
 .trsaeulen em { font-style: normal; color: var(--muted); }
-.trsaeulen i { display: block; width: 58%; min-height: 2px; border-radius: 5px 5px 2px 2px; background: rgba(106, 92, 255, 0.4); }
-.trsaeulen button.an i { background: #6a5cff; }
+.trsaeulen i { display: block; width: 58%; min-height: 2px; border-radius: 5px 5px 2px 2px; background: rgba(122, 108, 255, 0.42); }
+.trsaeulen button.an i { background: linear-gradient(#9a5cff, #6a5cff); }
 .trsaeulen button.an, .trsaeulen button.an em { color: var(--text); font-weight: 650; }
-@media (max-width: 860px) { .trflex { grid-template-columns: minmax(0, 1fr); } .trsaeulen { height: 130px; } }
+@media (max-width: 860px) { .trflex { grid-template-columns: minmax(0, 1fr); } .trraster { gap: 4px; grid-template-columns: repeat(7, minmax(0, 1fr)) 28px; } .trtag { height: 44px; border-radius: 11px; } .trtag small { font-size: 10px; } .trsaeulen { height: 130px; } }
 
 /* Seitenkopf wie auf den übrigen Seiten (homie.css) */
 main.seite { max-width: 1048px; padding-top: 22px; }
@@ -477,46 +478,67 @@ details.rest p { margin: 6px 0 0; font-size: 14px; line-height: 1.5; white-space
 .feed small { display: block; font-size: 12.5px; color: var(--faint); margin-top: 1px; }
 .ansicht { display: grid; gap: 14px; margin-top: 14px; }
 
-/* ---------- Heute: eine Bildschirmseite ---------- */
-main.heute { max-width: 980px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px 40px; align-items: start; }
-.heute > .bildtag, .heute > #errors { grid-column: 1 / -1; }
-.heute #errors:empty { display: none; }
-.bildtag { display: block; height: 150px; border-radius: var(--radius); overflow: hidden; }
-.bildtag[hidden], .heute [hidden] { display: none !important; }
-.bildtag img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.heute h1 { margin: 0 0 8px; font: 500 15px/1.4 var(--body); letter-spacing: 0; color: var(--muted); background: none; -webkit-text-fill-color: currentColor; }
-.heute h2 { margin: 0 0 4px; font: 500 15px/1.4 var(--body); color: var(--muted); }
-.geldkopf { display: block; color: var(--text); text-decoration: none; }
-.geldkopf:hover { text-decoration: none; }
-.geldkopf b { display: block; font: 600 52px/1.08 var(--display); letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
-.geldkopf b small { font: 500 22px/1 var(--display); letter-spacing: -0.01em; color: var(--muted); }
-.geldkopf span { display: block; margin-top: 5px; color: var(--muted); font-size: 15px; }
-.geldkopf.kritisch b { color: var(--bad); } .geldkopf.achtung b { color: var(--warn); }
-.warnungen { margin-top: 16px; }
-.warnungen p { margin: 0; padding: 9px 0; border-top: 1px solid var(--border); font-size: 15px; line-height: 1.45; }
-.warnungen p::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 9px; border-radius: 50%; background: var(--warn); }
-.warnungen p.kritisch::before { background: var(--bad); }
-.frage { margin-top: 18px; padding: 14px 16px; border-radius: 16px; background: rgba(139, 124, 255, 0.16); }
-.frage p { margin: 0; } .frage b { display: block; font-weight: 650; font-size: 16px; } .frage small { display: block; margin-top: 2px; color: var(--muted); font-size: 13.5px; overflow-wrap: anywhere; }
+/* ---------- Heute: eine Bildschirmseite aus getrennten Karten ---------- */
+main.heute { max-width: 980px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.heute > .tagesbild, .heute > #errors { grid-column: 1 / -1; }
+.heute > section { display: grid; gap: 14px; }
+.heute #errors:empty, .heute [hidden] { display: none !important; }
+.tagesbild { position: relative; }
+.tagesbild .bildtag { display: block; height: 190px; border-radius: 22px; overflow: hidden; }
+.tagesbild img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; }
+.tagesbild .bildtag::after { content: ""; position: absolute; inset: 0; border-radius: 22px; background: linear-gradient(transparent 45%, rgba(9, 10, 28, 0.72)); pointer-events: none; }
+.heute h1 { margin: 4px 2px; font: 650 22px/1.2 var(--display); letter-spacing: -0.015em; color: var(--text); }
+.tagesbild .bildtag:not([hidden]) + h1 { position: absolute; left: 18px; bottom: 14px; margin: 0; pointer-events: none; }
+.karte { display: block; padding: 16px 18px; border-radius: 20px; background: #1d2145; color: var(--text); text-decoration: none; }
+a.karte:hover { text-decoration: none; background: #22274f; }
+.geldkopf { background: linear-gradient(130deg, #4b3fd0, #8a46c9 70%, #b8509f); }
+a.geldkopf:hover { background: linear-gradient(130deg, #5347dd, #9450d4 70%, #c45aab); }
+.geldkopf.kritisch { background: linear-gradient(130deg, #8f2c5c, #c8415f); }
+.geldkopf .oben, .geldkopf .zahl, .geldkopf .leg { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.geldkopf .oben { font-size: 14px; color: rgba(255, 255, 255, 0.86); } .geldkopf em { font-style: normal; font-size: 13px; }
+.geldkopf .zahl { flex-wrap: wrap; margin: 2px 0 12px; }
+.geldkopf b { font: 650 44px/1.1 var(--display); letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
+.geldkopf .zahl small { font-size: 16px; font-weight: 600; }
+.geldbalken { display: block; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.92); overflow: hidden; }
+.geldbalken u { display: block; height: 100%; background: #2a1f6b; opacity: 0.62; }
+.geldkopf .leg { margin-top: 7px; font-size: 13px; color: rgba(255, 255, 255, 0.92); }
+.geldkopf .leg .fehlt { font-weight: 700; }
+.warnungen { padding: 6px 18px; background: rgba(255, 196, 107, 0.13); }
+.warnungen p { margin: 0; padding: 9px 0; font-size: 14.5px; line-height: 1.45; }
+.warnungen p + p { border-top: 1px solid rgba(255, 196, 107, 0.2); }
+.warnungen b { color: #ffd596; font-weight: 650; }
+.warnungen p.kritisch b { color: var(--bad); }
+.frage { background: #2b2763; }
+.frage p { margin: 0; } .frage b { display: block; font-weight: 650; font-size: 16px; } .frage small { display: block; margin-top: 2px; color: #bfc2e8; font-size: 13.5px; overflow-wrap: anywhere; }
 .frage .knoepfe { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
-.frage .knoepfe :is(a, button) { display: inline-flex; align-items: center; text-decoration: none; min-height: 40px; padding: 8px 15px; border-radius: 999px; border: 1px solid var(--border-strong); background: none; color: var(--text); font: 600 14px var(--body); cursor: pointer; }
-.frage .knoepfe a, .frage .knoepfe button[data-ja="1"]:not(.zweit) { border-color: transparent; background: #6a5cff; color: #fff; }
-.frage .knoepfe button.spaeter { border-color: transparent; padding: 8px; color: var(--muted); }
-.frage .knoepfe span { margin-left: auto; color: var(--muted); font-size: 13px; }
+.frage .knoepfe :is(a, button) { display: inline-flex; align-items: center; min-height: 40px; padding: 8px 15px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.28); background: none; box-shadow: none; color: var(--text); font: 600 14px var(--body); text-decoration: none; cursor: pointer; }
+.frage .knoepfe a, .frage .knoepfe button[data-ja="1"]:not(.zweit) { border-color: transparent; background: #7a6cff; color: #fff; }
+.frage .knoepfe button.spaeter { border-color: transparent; padding: 8px; color: #bfc2e8; }
+.frage .knoepfe span { margin-left: auto; color: #bfc2e8; font-size: 13px; }
+.agenda { padding-bottom: 10px; }
+.agenda h2, .kachel > span:first-child { display: block; margin: 0 0 4px; font: 500 14px/1.4 var(--body); color: var(--muted); letter-spacing: 0; text-transform: none; }
 .zeilen { list-style: none; margin: 0; padding: 0; }
-.zeilen li, .zeile { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; padding: 10px 0; border-top: 1px solid var(--border); font-size: 16px; color: var(--text); }
-.zeilen span, .zeile span { min-width: 0; overflow-wrap: anywhere; }
-.zeilen small { display: block; color: var(--faint); font-size: 13px; }
-.zeilen time, .zeile span + span { flex: none; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
-.zeilen .dringend time, .zeilen .dringend small { color: var(--bad); }
-.zeile { text-decoration: none; } .zeile:hover { text-decoration: none; }
-.zeile span.achtung { color: var(--warn); } .zeile span.kritisch { color: var(--bad); }
-.heute details { margin: 0; border-top: 1px solid var(--border); }
-.heute details > summary { padding: 10px 0; color: var(--muted); font-size: 14px; cursor: pointer; }
+.zeilen li { display: flex; align-items: center; gap: 13px; padding: 6px 0; border: 0; font-size: 15.5px; line-height: 1.3; }
+.zeilen li > span { min-width: 0; overflow-wrap: anywhere; font-weight: 550; }
+.zeilen li > span small { display: block; margin-top: 1px; color: var(--muted); font-size: 13px; font-weight: 400; }
+.kal { flex: none; display: grid; place-content: center; width: 40px; height: 40px; border-radius: 12px; background: rgba(255, 255, 255, 0.08); font: 650 17px/1 var(--display); text-align: center; }
+.kal small { display: block; margin: 0 0 2px; font: 600 11px/1 var(--body); color: var(--muted); }
+.kal.heute { background: linear-gradient(140deg, #6a5cff, #c05cff); color: #fff; } .kal.heute small { color: #fff; }
+.zeilen .dringend small { color: var(--bad); }
+.heute details { margin: 0; } .heute details > summary { padding: 8px 0 4px; color: var(--muted); font-size: 14px; cursor: pointer; }
+.tagespaar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.kachel { padding: 14px 16px; min-width: 0; }
+.kachel b { display: block; font: 650 23px/1.2 var(--display); letter-spacing: -0.02em; white-space: nowrap; }
+.kachel b small { font: 500 12.5px var(--body); letter-spacing: 0; color: var(--muted); }
+.kachel.kritisch b { color: var(--bad); }
+.woche { display: flex; justify-content: space-between; gap: 2px; margin-top: 12px; }
+.woche i { display: grid; place-items: center; width: 19px; height: 19px; border-radius: 50%; background: rgba(255, 255, 255, 0.08); color: var(--muted); font: 600 10.5px/1 var(--body); }
+.woche i.hat { background: #7a6cff; color: #fff; } .woche i.heute { box-shadow: 0 0 0 1.5px #fff; }
+.kachel .saeulen { display: flex; align-items: flex-end; gap: 5px; height: 31px; margin-top: 0; }
+.kachel .saeulen i { flex: 1; border-radius: 3px; background: rgba(192, 92, 255, 0.38); } .kachel .saeulen i.heute { background: linear-gradient(#ff5fa2, #c05cff); }
 @media (max-width: 760px) {
-  main.heute { grid-template-columns: minmax(0, 1fr); gap: 16px; }
-  .bildtag { height: 64px; }
-  .heute h1 { margin-bottom: 2px; }
-  .geldkopf b { font-size: 42px; }
-  .frage { margin-top: 14px; padding: 12px 14px; }
+  main.heute { grid-template-columns: minmax(0, 1fr); } main.heute, .heute > section, .tagespaar { gap: 10px; }
+  .tagesbild .bildtag { height: 78px; } .tagesbild .bildtag:not([hidden]) + h1 { left: 16px; bottom: 11px; font-size: 19px; }
+  .karte { padding: 13px 16px; } .geldkopf b { font-size: 38px; } .geldkopf .zahl { margin-bottom: 9px; }
+  .warnungen { padding: 4px 16px; } .agenda { padding-bottom: 5px; } .zeilen li { padding: 3px 0; } .agenda h2 { margin-bottom: 2px; } .frage .knoepfe { margin-top: 9px; } .frage .knoepfe :is(a, button) { min-height: 38px; padding: 6px 14px; } .woche { margin-top: 9px; } .heute details > summary { padding: 4px 0; } .kachel { padding: 11px 14px; }
 }

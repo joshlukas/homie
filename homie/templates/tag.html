@@ -17,17 +17,16 @@
 {% include "_menue.html" %}
 
 <main class="heute">
-  <a class="bildtag" id="bildtag" hidden target="_blank" rel="noopener" title="Bild des Tages – in voller Größe öffnen"><img alt="Bild des Tages" decoding="async"></a>
+  <div class="tagesbild"><a class="bildtag" id="bildtag" hidden target="_blank" rel="noopener" title="Bild des Tages – in voller Größe öffnen"><img alt="Bild des Tages" decoding="async"></a><h1 id="sub">Lade …</h1></div>
   <div id="errors"></div>
   <section class="links">
-    <h1 id="sub">Lade …</h1>
-    <a id="geldkopf" class="geldkopf" href="/m/finanzen" hidden></a>
-    <div id="hinweise" class="warnungen" hidden></div>
-    <div id="entscheiden" class="frage" aria-live="polite" hidden></div>
+    <a id="geldkopf" class="karte geldkopf" href="/m/finanzen" hidden></a>
+    <div id="hinweise" class="karte warnungen" hidden></div>
+    <div id="entscheiden" class="karte frage" aria-live="polite" hidden></div>
   </section>
   <section class="rechts">
-    <div id="agenda"></div>
-    <div id="koerper"></div>
+    <div id="agenda" class="karte agenda"></div>
+    <div id="koerper" class="tagespaar"></div>
   </section>
 </main>
 </body>
