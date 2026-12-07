@@ -45,12 +45,12 @@ Ein vorgeschlagener Plan ist ein Entwurf. Lesen, bestätigen und ausführen kann
 | `homie/katalog.py` | bekannte Dienste: Erkennungsmerkmal, nötige Schlüssel, was sie freischalten |
 | `homie/erkundung.py` | Erkundung des Heimnetzes, nur lesend |
 | `homie/verbinden.py` | Schlüssel beim Dienst prüfen, bevor er abgelegt wird |
-| `homie/meintag.py` | trägt für „Mein Tag“ alles in einer Antwort zusammen (`/api/tag`); die Seite dazu ist `static/mein-tag.js` |
+| `homie/meintag.py` | trägt für „Heute“ alles in einer Antwort zusammen (`/api/tag`); die Seite dazu ist `static/mein-tag.js`. Notizen, Trainingskalender und Gesehenes zeichnet `static/ansichten.js` aus demselben Abruf |
 | `homie/gesundheit.py`, `homie/tag.py` | Modul Gesundheit: liest Home Assistant; `tag.py` liefert nur die Zeitzone |
-| `homie/assistent.py` | Module Aufnahme, Finanzen, Assistent: lesen den Notiz-Assistenten; geben neue Aufnahmen, Fotos, Kontoauszüge und Entscheidungen zu Vorschlägen an ihn weiter (`static/hochladen.js`) |
+| `homie/assistent.py` | Module Aufnahme, Geld, Assistent: lesen den Notiz-Assistenten; geben neue Aufnahmen, Fotos, Kontoauszüge und Entscheidungen zu Vorschlägen an ihn weiter (`static/hochladen.js`) |
 | `homie/gedaechtnis.py` | Modul Gedächtnis: reicht Fragen an den Gedächtnis-Dienst des Notiz-Assistenten weiter (`/api/frage`, `/api/stand`) und getippte Notizen an `/api/aufnahme`; speichert nichts. Nach außen (Claude) geht eine Frage nur, wenn der Nutzer den Knopf dafür drückt; die Seite dazu ist `static/gedaechtnis.js` |
 | `homie/dokumente.py` | Modul Dokumente: liest Paperless-ngx (nur lesend, nichts wird gespeichert); die Seite dazu ist `static/dokumente.js` |
-| `homie/guide.py` | Tagesguide für „Mein Tag“: zieht aus dem Schnappschuss mit festen Regeln Schlüsse (Hinweise, Agenda, Ampeln). Kein Sprachmodell; jede Regel schweigt, wenn ihre Daten fehlen. Neue Regeln brauchen einen Test in `tests/test_grundgeruest.py` |
+| `homie/guide.py` | Tagesguide für „Heute“: zieht aus dem Schnappschuss mit festen Regeln Schlüsse (Hinweise, Agenda, Ampeln). Kein Sprachmodell; jede Regel schweigt, wenn ihre Daten fehlen. Neue Regeln brauchen einen Test in `tests/test_grundgeruest.py` |
 | `homie/bildtag.py` | Bild des Tages: wählt täglich ein Bild aus dem nur lesbar eingehängten Ordner `/bilder`; ausgeliefert unter `GET /api/bild-des-tages` mit fester Bildart (nie HTML oder SVG) |
 | `homie/yamtrack.py` | Gesehenes in Yamtrack eintragen: Prüfung der Aufträge und der kleine Helfer mit Docker-Zugang (`python -m homie yamtrack-helfer`) |
 | `homie/proxmox.py` | Proxmox lesen (VMs, Container, Speicher) |
@@ -61,6 +61,6 @@ Ein vorgeschlagener Plan ist ein Entwurf. Lesen, bestätigen und ausführen kann
 | `homie/db.py`, `homie/config.py` | Datenbank im Datenordner, Einstellungen |
 | `tests/` | `python -m unittest discover -s tests -v` muss vor jeder Änderung und danach grün sein |
 
-Das Menüband ist für alle Seiten dasselbe: Vorlage `templates/_menue.html`, Aussehen `static/menue.css` (wird überall zuletzt geladen). Neue Seiten binden beides ein.
+Das Menü ist für alle Seiten dasselbe: Vorlage `templates/_menue.html`, Aussehen `static/menue.css` (wird überall zuletzt geladen). Neue Seiten binden beides ein. Vorn stehen nur die Seiten für jeden Tag (`platz="haupt"` in `module.py`), alles andere unter „Mehr“. „Heute“ soll auf einen Handybildschirm passen: nichts ergänzen, was dort nicht täglich gebraucht wird.
 
 Neue Seiten und API-Wege sind automatisch geschützt. Öffentlich sind nur die in `OEFFENTLICH` genannten Wege, der Briefkasten `POST /api/health-webhook` (nimmt nur unterschriebene Lieferungen an und reicht sie weiter) und `POST /api/yamtrack` (nur mit dem Schlüssel des verbundenen Notiz-Assistenten, nur bei eingeschaltetem Helfer) – diese Liste nicht erweitern.

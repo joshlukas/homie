@@ -27,9 +27,9 @@ services:
       TZ: ${TZ:-Europe/Berlin}
     volumes:
       - homie-daten:/data          # alles Private: Konto, Erkanntes, verschlüsselte Schlüssel
-      - homie-bilder:/bilder:ro    # Bilder für das „Bild des Tages“ auf „Mein Tag“; Homie liest hier nur
+      - homie-bilder:/bilder:ro    # Bilder für das „Bild des Tages“ auf „Heute“; Homie liest hier nur
       # Freiwillig, nur wenn Yamtrack auf demselben Rechner läuft: seine Datenbank nur lesbar einhängen,
-      # dann zeigt „Mein Tag“ auch Gesehenes. Den Namen des Volumes zeigt „docker volume ls“.
+      # dann gibt es unter „Mehr“ auch „Gesehen“. Den Namen des Volumes zeigt „docker volume ls“.
       # - yamtrack_db:/yamtrack:ro
     read_only: true
     tmpfs:
@@ -96,7 +96,7 @@ services:
     logging: *protokoll
 
   # Freiwillig (HOMIE_BILDER_FREIGABE=1): gibt den Bilder-Ordner im Heimnetz als Windows-Freigabe (Samba) frei, zum
-  # Lesen und Schreiben: smb://<Rechner>/bilder (Windows: \\<Rechner>\bilder). Was dort liegt, zeigt „Mein Tag“ als Bild des Tages.
+  # Lesen und Schreiben: smb://<Rechner>/bilder (Windows: \\<Rechner>\bilder). Was dort liegt, zeigt „Heute“ als Bild des Tages.
   # OHNE Passwort: Jedes Gerät, das den Rechner im Heimnetz erreicht, kann Bilder ablegen und löschen. Angenommen werden
   # nur Geräte mit privater Adresse (Heimnetz, VPN). Die Freigabe sieht ausschließlich diesen einen Ordner.
   # Gebaut wird sie beim ersten Start auf dem Rechner selbst, aus dem offiziellen Alpine-Abbild und dessen Samba-Paket.

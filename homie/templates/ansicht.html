@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#121530">
+<meta name="robots" content="noindex, nofollow">
+<title>Homie – {{ titel }}</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/schrift/schrift.css">
+<link rel="stylesheet" href="/static/mein-tag.css">
+<link rel="stylesheet" href="/static/menue.css">
+<script src="/static/menue.js" defer></script>
+<script src="/static/ansichten.js" defer></script>
+</head>
+<body data-csrf="{{ csrf }}">
+{% include "_menue.html" %}
+
+<header><div><h1>{{ titel }}</h1></div></header>
+<main>
+  {% include "_unterband.html" %}
+  {% if ansicht == "notizen" %}
+  <div class="seg" role="group" aria-label="Zeitraum">
+    <button data-d="1">Heute</button><button data-d="7" aria-pressed="true">7 Tage</button><button data-d="30">30 Tage</button><button data-d="90">90 Tage</button>
+  </div>
+  {% endif %}
+  <div id="ansicht" class="ansicht" data-ansicht="{{ ansicht }}"><p class="empty">Lade …</p></div>
+</main>
+</body>
+</html>

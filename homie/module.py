@@ -30,6 +30,7 @@ class Modul:
     farbe: str = "#8b7cff"
     menue: bool = True             # False: kein eigener Menüpunkt – die Seite gehört zu einem anderen (siehe ziel)
     ziel: str = ""                 # abweichende Adresse der Seite
+    platz: str = "mehr"            # wo im Menü: "haupt" (immer sichtbar), "mehr" (aufklappbar) oder "plus" (steckt im Plus-Knopf)
 
     @property
     def pfad(self) -> str:
@@ -53,12 +54,12 @@ class ModulStand:
 
 MODULE: tuple[Modul, ...] = (
     Modul(
-        "tag", "Mein Tag", "Termine, Aufgaben und das Wichtigste für heute.",
-        (Bedarf("homeassistant", "Home Assistant (kennt Kalender, Aufgaben und Wetter)", ("token",)),), farbe="#ff5fa2",
+        "tag", "Heute", "Was noch frei ist, was ansteht und was auf ein Ja oder Nein wartet.",
+        (Bedarf("homeassistant", "Home Assistant (kennt Kalender, Aufgaben und Wetter)", ("token",)),), farbe="#ff5fa2", platz="haupt",
     ),
     Modul(
         "aufnahme", "Aufnahme", "Sprachnotizen aufnehmen; eine lokale KI schreibt mit und ordnet ein.",
-        (Bedarf("assistent", "ein Notiz-Assistent (eigener Dienst, der Sprachnotizen verschriftlicht)", ("token",)),), farbe="#2fd4c4",
+        (Bedarf("assistent", "ein Notiz-Assistent (eigener Dienst, der Sprachnotizen verschriftlicht)", ("token",)),), farbe="#2fd4c4", platz="plus",
     ),
     Modul(
         "gedaechtnis", "Gedächtnis", "Fragen an die eigenen Notizen, Dokumente und das Profil stellen; Notizen tippen.",
@@ -69,12 +70,12 @@ MODULE: tuple[Modul, ...] = (
         (Bedarf("homeassistant", "Home Assistant (mit der Handy-App, die Gesundheitswerte meldet)", ("token",)),), farbe="#3ddc97",
     ),
     Modul(
-        "finanzen", "Finanzen", "Kontostand, Ausgaben und Ausblick auf den Monat.",
-        (Bedarf("assistent", "ein Notiz-Assistent (eigener Dienst, der Kontoumsätze auswertet)", ("token",)),), farbe="#ffc46b",
+        "finanzen", "Geld", "Kontostand, Ausgaben und Ausblick auf den Monat.",
+        (Bedarf("assistent", "ein Notiz-Assistent (eigener Dienst, der Kontoumsätze auswertet)", ("token",)),), farbe="#ffc46b", platz="haupt",
     ),
     Modul(
         "dokumente", "Dokumente", "Post und Unterlagen durchsuchen, Fristen im Blick.",
-        (Bedarf("dokumente", "ein Dokumentenarchiv (z. B. Paperless-ngx)", ("token",)),), farbe="#5b9dff",
+        (Bedarf("dokumente", "ein Dokumentenarchiv (z. B. Paperless-ngx)", ("token",)),), farbe="#5b9dff", platz="haupt",
     ),
     Modul(
         "netzplan", "Netzplan", "Alle Geräte und Dienste im Heimnetz als Plan.",

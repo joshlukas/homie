@@ -3,6 +3,7 @@
 {% block inhalt %}
 <section class="kopf">
   <h1>Gesundheit</h1>
+  {% include "_unterband.html" %}
   <p class="leiser">Was dein Handy über die Home-Assistant-App meldet. Homie liest nur und speichert nichts davon.</p>
 </section>
 {% if meldung %}<p class="meldung gut" role="status">{{ meldung }}</p>{% endif %}

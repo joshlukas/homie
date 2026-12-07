@@ -47,7 +47,7 @@ KATALOG: tuple[Eintrag, ...] = (
         "homeassistant", "homeassistant", "Home Assistant", "Smart-Home-Zentrale",
         (8123, 80), ("<title>home assistant</title>",),
         felder=(Feld("token", _BESCHRIFTUNG, hinweis="Profil → Sicherheit → Langlebige Zugriffstoken"),),
-        schaltet_frei="Mein Tag, Gesundheit", farbe="#3ddc97",
+        schaltet_frei="Heute, Gesundheit", farbe="#3ddc97",
     ),
     Eintrag(
         "ollama", "ki-lokal", "Ollama", "Lokale KI für Text und Sprache",
@@ -57,7 +57,7 @@ KATALOG: tuple[Eintrag, ...] = (
         "notizdienst", "assistent", "Notiz-Assistent", "Eigener Dienst: Sprachnotizen mit lokaler KI, Kontoumsätze",
         (8099,), ('"fehler": "nicht angemeldet"',), pfad="/api/eintraege",
         felder=(Feld("token", "Schlüssel des Dienstes", hinweis="steht in der Einstellungsdatei des Dienstes (API_TOKEN)"),),
-        schaltet_frei="Aufnahme, Finanzen, Assistent; mehr in Gesundheit", farbe="#2fd4c4",
+        schaltet_frei="Aufnahme, Geld, Gedächtnis, Assistent; mehr in Gesundheit", farbe="#2fd4c4",
     ),
     Eintrag(
         "paperless", "dokumente", "Paperless-ngx", "Dokumentenarchiv",

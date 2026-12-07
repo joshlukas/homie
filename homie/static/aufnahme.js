@@ -124,7 +124,7 @@ async function senden() {
   $("wartend").hidden = $("nachsenden").hidden = !offen;
   if (offen) $("wartend").textContent = offen + (offen === 1 ? " Aufnahme wartet" : " Aufnahmen warten") + " im Handy (" + grund + ").";
   if (!rec) {
-    if (gesendet && !offen) melde(gesendet === 1 ? "Gesendet. Die Auswertung erscheint in ein bis zwei Minuten in „Mein Tag“."
+    if (gesendet && !offen) melde(gesendet === 1 ? "Gesendet. Die Auswertung erscheint in ein bis zwei Minuten in deinen Notizen."
                                                  : gesendet + " Aufnahmen gesendet.", "gut");
     else if (offen && (gesendet || lage.textContent.startsWith("Gesichert"))) melde("Im Handy gesichert. Wird nachgesendet, sobald du im Heimnetz oder VPN bist.", "warn");
   }

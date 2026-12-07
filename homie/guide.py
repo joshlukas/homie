@@ -1,4 +1,4 @@
-"""Der Tagesguide für „Mein Tag“: zieht aus allem, was die verbundenen Dienste liefern, Schlüsse für heute.
+"""Der Tagesguide für „Heute“: zieht aus allem, was die verbundenen Dienste liefern, Schlüsse für heute.
 
 Eingang ist der Schnappschuss aus meintag.py (Finanzen, Gesundheit, Kalender, Notizen …), Ausgang sind wenige
 Sätze, eine Agenda und je Bereich eine Ampel. Hier wird nur gerechnet und verglichen – feste Regeln, kein
@@ -58,6 +58,7 @@ class _Guide:
         self.ruhig: list[str] = []
         self.agenda: list[dict] = []
         self.eintraege = d.get("eintraege") or []
+        self.kontingent: dict | None = None      # die eine Zahl oben auf „Heute“
 
     def sag(self, bereich: str, ton: str, text: str, ziel: str = "") -> None:
         self.hinweise.append({"bereich": bereich, "ton": ton, "text": text, "ziel": ziel})
@@ -164,6 +165,10 @@ class _Guide:
                      + (f" Bei üblichem Verlauf bleiben am Monatsende etwa {_eur(p['frei'])} übrig." if p else ""), "Geld")
         if not isinstance(me, dict) or "frei" not in me:
             self.ampeln.append({"bereich": "Geld", "ton": ton, "wert": ("−" if frei < 0 else "") + _eur(frei), "text": "frei diesen Monat" if frei >= 0 else "über dem Spielraum", "ziel": "Geld"})
+        # rest_tage zählt bei „monatsende“ ab morgen, heute darf aber auch noch Geld ausgegeben werden
+        tage = (me.get("rest_tage") or 0) + 1 if isinstance(me, dict) and "frei" in me else max(rest, 1)
+        giro_stand = next((k.get("stand") for k in f.get("konten") or [] if k.get("art") == "giro"), None)
+        self.kontingent = {"frei": frei, "je_tag": max(frei, 0) / tage, "ton": ton, "stand": giro_stand}
         # Tempo gegenüber dem üblichen Monatsverlauf
         if v and v.get("ist") and v.get("ueblich") and len(v["ueblich"]) >= len(v["ist"]):
             ist, ueb = v["ist"][-1], v["ueblich"][len(v["ist"]) - 1]
@@ -174,7 +179,7 @@ class _Guide:
         kat = [(k["monat"] - k["schnitt"], k) for k in (f.get("karte") or {}).get("kategorien") or [] if k.get("schnitt", 0) > 0 and k["monat"] > k["schnitt"] * 1.1 and k["monat"] - k["schnitt"] > 10]
         if kat:
             ueber, k = max(kat, key=lambda x: x[0])
-            self.sag("Geld", "achtung", f"Bei [[{k['name']}]] bist du mit {_eur(k['monat'])} schon [[{_eur(ueber)} über]] deinem Monatsschnitt"
+            self.sag("Veränderung", "achtung", f"Bei [[{k['name']}]] bist du mit {_eur(k['monat'])} schon [[{_eur(ueber)} über]] deinem Monatsschnitt"
                      + (f" – und der Monat hat noch {rest} Tage." if rest > 3 else "."), "Geld")
         # Girokonto und feste Posten
         if isinstance(me, dict) and "frei" in me:
@@ -391,7 +396,9 @@ class _Guide:
         reihenfolge = ("Heute", "Geld", "Körper", "Veränderung", "Offen", "Tipp")
         self.hinweise.sort(key=lambda h: (h["ton"] != "kritisch", reihenfolge.index(h["bereich"]) if h["bereich"] in reihenfolge else 9))   # sonst in der Reihenfolge der Regeln
         self.agenda.sort(key=lambda a: (a["tag"] == "", a["tag"], not a.get("dringend"), a["wann"] or "99"))
-        return {"datum": self.heute.isoformat(), "wochentag": WOCHENTAGE[self.heute.weekday()], "kopf": self.kopf(), "ampeln": self.ampeln,
+        # „Heute“ zeigt nur, was Aufmerksamkeit braucht. Körper steht dort als eine Zeile, Veränderungen und Tipps sind kein Alarm.
+        wichtig = [h for h in self.hinweise if h["ton"] in ("kritisch", "achtung") and h["bereich"] in ("Heute", "Geld", "Offen")]
+        return {"geld": self.kontingent, "wichtig": wichtig[:3], "datum": self.heute.isoformat(), "wochentag": WOCHENTAGE[self.heute.weekday()], "kopf": self.kopf(), "ampeln": self.ampeln,
                 "hinweise": self.hinweise, "agenda": self.agenda, "ruhig": self.ruhig, "entscheidungen": self.entscheidungen}
 
 

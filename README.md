@@ -2,9 +2,9 @@
 
 **Ein Dashboard fürs Heimnetz, das sich selbst aufbaut.** Du startest ein fertiges Image, legst ein Passwort an und gehst durch das Onboarding: Homie erkundet dein Heimnetz (nur lesend), zeigt gefundene Dienste als Karten, und sobald du einen Dienst verbindest, schaltet sich das passende Modul ein. Alles läuft bei dir zu Hause; Homie liest die verbundenen Dienste und speichert deren Inhalte nicht.
 
-[![Rundgang durch Homie – zum Video](docs/bilder/rundgang.gif)](docs/homie-rundgang.mp4)
+![Heute: Kontingent, nächste Termine, eine Entscheidung](docs/bilder/mein-tag.webp)
 
-▶ **[Video: Rundgang in zwei Minuten](docs/homie-rundgang.mp4)** – was Homie macht und wie man es benutzt, aus Sicht eines Nutzers. (Das Bild oben ist die Kurzfassung im Zeitraffer.)
+▶ [Video: Rundgang in zwei Minuten](docs/homie-rundgang.mp4) – zeigt, was Homie macht. Es stammt aus einer früheren Fassung; seit 0.21 sind Menü und Startseite kompakter.
 
 > Alle Bilder und das Video stammen aus der mitgelieferten Demo mit **erfundenen Daten** (`python scripts/demo.py`). Namen, Beträge, Dokumente und Geräte sind ausgedacht.
 
@@ -12,13 +12,13 @@
 
 | | |
 |---|---|
-| **Mein Tag** – ein Guide für den Tag: ein Satz zur Lage, wenige Hinweise mit Schlüssen aus Geld, Kalender, Training, Schlaf und Schritten (Prognosen, Veränderungen, Tipps), daneben die Agenda der nächsten Tage und alles, was auf ein Ja oder Nein wartet. Einzelwerte und der Rückblick auf Eingesprochenes liegen eingeklappt darunter. | ![Mein Tag](docs/bilder/mein-tag.webp) |
+| **Heute** – eine Bildschirmseite: was bis Monatsende noch frei ist (und wie viel pro Tag), die nächsten drei Termine, eine Entscheidung nach der anderen und der Stand beim Training. Warnungen erscheinen nur, wenn etwas Aufmerksamkeit braucht. | ![Heute](docs/bilder/mein-tag.webp) |
 | **Trainingskalender** – jede Woche zählt von Montag bis Sonntag gegen dein Ziel; dazu Monate und Jahre im Vergleich. | ![Trainingskalender](docs/bilder/mein-tag-koerper.webp) |
-| **Aufnahme** – ein großer Knopf für die Sprachnotiz. Daneben: Kassenbon fotografieren oder Kontoauszug hochladen. Was nicht gleich ankommt, bleibt im Gerät und wird nachgesendet. | ![Aufnahme](docs/bilder/aufnahme.webp) |
-| **Gedächtnis** – eine Frage stellen, die Antwort kommt aus deinen Notizen, Dokumenten und dem Profil, mit Fundstellen. Beantwortet wird im Heimnetz; an eine KI außerhalb geht eine Frage nur, wenn du den Knopf dafür drückst. Darunter: eine Notiz tippen statt sprechen. | |
+| **Neu** – der Plus-Knopf auf jeder Seite: sprechen, Notiz tippen, Foto aufnehmen, Datei oder Kontoauszug wählen, das Gedächtnis fragen. Eine Aufnahme, die nicht gleich ankommt, bleibt im Gerät und wird nachgesendet. | ![Aufnahme](docs/bilder/aufnahme.webp) |
+| **Gedächtnis** – eine Frage stellen, die Antwort kommt aus deinen Notizen, Dokumenten und dem Profil, mit Fundstellen. Beantwortet wird im Heimnetz; an eine KI außerhalb geht eine Frage nur, wenn du den Knopf dafür drückst. Unter *Notizen* steht alles Eingesprochene nach Tagen. | ![Notizen](docs/bilder/gedaechtnis.webp) |
 | **Dokumente** – dein Paperless-ngx-Archiv als Stream: ein Dokument je Bildschirm, mit Zeitachse, Suche im Volltext, Filtern und Leser für das ganze PDF. | ![Dokumente als Stream](docs/bilder/dokumente.webp) |
 | … oder als **Raster** nach Monaten. | ![Dokumente als Raster](docs/bilder/dokumente-raster.webp) |
-| **Finanzen** – Spielraum im Monat, Konten, Einnahmen und Ausgaben, kommende Posten, geteilte Ausgaben. | ![Finanzen](docs/bilder/finanzen.webp) |
+| **Geld** – vom Kontostand aus gerechnet: Girokonto − Kreditkarte − was noch weggeht + was noch reinkommt = frei bis Monatsende. Posten, Buchungen, Ausgaben nach Art und Geteiltes klappen auf. | ![Geld](docs/bilder/finanzen.webp) |
 | **Gesundheit** – Schritte, Puls, Schlaf und mehr aus der Home-Assistant-App des Handys, mit Wochenverlauf. | ![Gesundheit](docs/bilder/gesundheit.webp) |
 | **Blueprint** – dein Heimnetz an einem Ort: ein eigener, handgeschriebener *Plan*, der Zustand aller *Dienste*, das *Netz* mit Geräten, VMs und Containern, und der *Assistent*. | ![Blueprint: Dienste](docs/bilder/blueprint-dienste.webp) |
 | **Onboarding** – hier lernt Homie dein Heimnetz kennen: erkunden, Dienst verbinden, Modul erscheint. | ![Onboarding](docs/bilder/onboarding.webp) |
@@ -27,7 +27,7 @@ Am Handy sieht es so aus:
 
 <p>
 <img src="docs/bilder/handy-aufnahme.webp" width="30%" alt="Aufnahme am Handy">
-<img src="docs/bilder/handy-mein-tag.webp" width="30%" alt="Mein Tag am Handy">
+<img src="docs/bilder/handy-mein-tag.webp" width="30%" alt="Heute am Handy">
 <img src="docs/bilder/handy-dokumente.webp" width="30%" alt="Dokumente am Handy">
 </p>
 
@@ -51,14 +51,14 @@ Kein Dienst, kein Modul: Homie zeigt nur, was bei dir wirklich vorhanden und ver
 
 ```mermaid
 flowchart LR
-    U["Du sprichst eine Notiz ein<br>oder fotografierst einen Beleg"] --> H["Homie<br>(Seite Aufnahme)"]
+    U["Du sprichst eine Notiz ein<br>oder fotografierst einen Beleg"] --> H["Homie<br>(Plus-Knopf)"]
     H -->|reicht nur weiter| N["Notiz-Assistent<br>im Heimnetz"]
     N --> K["Lokale KI:<br>mitschreiben, Foto lesen,<br>einordnen"]
     K --> G["Einkauf → geteilte<br>Haushaltskasse"]
     K --> Y["Serie oder Film →<br>Serien-Verwaltung"]
     K --> T["Training →<br>Trainingskalender"]
     K --> M["Aufgabe, Termin,<br>Notiz, Frage"]
-    G --> MT["Mein Tag"]
+    G --> MT["Notizen und Heute"]
     Y --> MT
     T --> MT
     M --> MT
@@ -88,8 +88,8 @@ Homie ist für das Heimnetz gedacht. **Bitte nicht ins Internet freigeben.**
 ## Was du brauchst – und was nicht dabei ist
 
 - Einen Linux-Rechner mit Docker (Mini-PC, VM, NAS). Mehr braucht Homie selbst nicht.
-- Module erscheinen nur für Dienste, die du schon betreibst: **Home Assistant** (Mein Tag, Gesundheit), **Paperless-ngx** (Dokumente), **Proxmox** (Netzplan mit VMs).
-- *Aufnahme*, *Finanzen* und die eingesprochenen Einträge in *Mein Tag* setzen einen eigenen Dienst voraus, den **Notiz-Assistenten**: Er verschriftlicht Sprachnotizen mit lokaler KI, liest Fotos, wertet Kontoauszüge aus und trägt in andere Dienste ein. **Dieser Dienst gehört nicht zu diesem Repository.** Homie spricht mit ihm über eine kleine Schnittstelle (`/api/eintraege`, `/api/finanzen`, `/api/aufnahme` …); wer sie nachbaut, kann die Module nutzen. *Gedächtnis* braucht zusätzlich dessen Gedächtnis-Dienst (`/api/frage`, `/api/stand`; Homie sucht ihn auf demselben Rechner unter Port 8097, anders mit `HOMIE_GEDAECHTNIS_URL`). Wie die Antworten aussehen, zeigt [scripts/demo.py](scripts/demo.py).
+- Module erscheinen nur für Dienste, die du schon betreibst: **Home Assistant** (Heute, Gesundheit), **Paperless-ngx** (Dokumente), **Proxmox** (Netzplan mit VMs).
+- *Aufnahme*, *Geld* und die eingesprochenen *Notizen* setzen einen eigenen Dienst voraus, den **Notiz-Assistenten**: Er verschriftlicht Sprachnotizen mit lokaler KI, liest Fotos, wertet Kontoauszüge aus und trägt in andere Dienste ein. **Dieser Dienst gehört nicht zu diesem Repository.** Homie spricht mit ihm über eine kleine Schnittstelle (`/api/eintraege`, `/api/finanzen`, `/api/aufnahme` …); wer sie nachbaut, kann die Module nutzen. *Gedächtnis* braucht zusätzlich dessen Gedächtnis-Dienst (`/api/frage`, `/api/stand`; Homie sucht ihn auf demselben Rechner unter Port 8097, anders mit `HOMIE_GEDAECHTNIS_URL`). Wie die Antworten aussehen, zeigt [scripts/demo.py](scripts/demo.py).
 - Alle Module lesen nur und speichern keine Inhalte. Ausnahmen, jeweils nur auf deinen Klick: Eine Aufnahme, ein Foto, eine getippte Notiz oder ein Kontoauszug wird an den Notiz-Assistenten abgegeben, eine Frage ans Gedächtnis gestellt, und wenn du einen seiner Vorschläge annimmst oder ablehnst, gibt Homie diese Entscheidung weiter. Der Aufnahmeknopf braucht eine https-Adresse, weil Browser das Mikrofon sonst nicht freigeben.
 
 ## Erst ansehen, dann installieren
@@ -178,17 +178,17 @@ Schickt eine Gesundheits-App auf dem Handy ihre Daten an `…/api/health-webhook
 
 ## Fotos und Kontoauszüge
 
-Auf der Seite *Aufnahme* lässt sich neben der Sprachnotiz ein Foto aufnehmen oder eine Datei wählen; dieselben Knöpfe stehen auf der Seite *Finanzen*. Ein Foto (Kassenbon, Rechnung, Zettel) geht an den Notiz-Assistenten, der es liest und wie eine Sprachnotiz einordnet. Ein Kontoauszug (Umsatz-Export der Bank als CSV oder Excel) geht in die Finanzauswertung. Homie reicht beides nur durch und behält nichts.
+Auf der Seite *Aufnahme* lässt sich neben der Sprachnotiz ein Foto aufnehmen oder eine Datei wählen; dasselbe geht über den Plus-Knopf auf jeder Seite. Ein Foto (Kassenbon, Rechnung, Zettel) geht an den Notiz-Assistenten, der es liest und wie eine Sprachnotiz einordnet. Ein Kontoauszug (Umsatz-Export der Bank als CSV oder Excel) geht in die Finanzauswertung. Homie reicht beides nur durch und behält nichts.
 
 ## Bild des Tages
 
-„Mein Tag“ zeigt oben neben dem Satz zum Tag ein Bild, jeden Tag ein anderes. Die Bilder (jpg, png, webp, gif, avif) liegen im Volume `homie-bilder`; Homie liest dort nur. Ist der Ordner leer, bleibt der Platz weg. Wiederholt wird ein Bild erst, wenn alle an der Reihe waren.
+„Heute“ zeigt oben ein Bild, jeden Tag ein anderes. Die Bilder (jpg, png, webp, gif, avif) liegen im Volume `homie-bilder`; Homie liest dort nur. Ist der Ordner leer, bleibt der Platz weg. Wiederholt wird ein Bild erst, wenn alle an der Reihe waren.
 
 Mit `HOMIE_BILDER_FREIGABE=1` gibt der kleine Dienst `bilder-freigabe` diesen einen Ordner im Heimnetz als Windows-Freigabe frei: `smb://<Rechner>/bilder`, zum Lesen und Schreiben. Die Freigabe hat **kein Passwort** – jedes Gerät im Heimnetz kann Bilder ablegen und löschen. Schalte sie nur ein, wenn du allen Geräten dort vertraust; angenommen werden ohnehin nur private Adressen. Ohne Freigabe kommen Bilder zum Beispiel mit `docker cp` in das Volume.
 
 ## Eigene Seiten
 
-Liegt im Ordner `seiten` des Datenordners eine Datei `blueprint.html`, erscheint sie als Bereich *Plan* unter *Blueprint*: als Standbild ohne Skripte, mit Homies Menüband darüber. Weitere HTML-Dateien dort erscheinen als zusätzliche Tabs. Solche Seiten laufen abgeschottet: Skripte dürfen laufen, kommen aber nicht an Homies Anmeldung oder Schnittstellen und laden nichts aus dem Internet nach (außer Bildern).
+Liegt im Ordner `seiten` des Datenordners eine Datei `blueprint.html`, erscheint sie als Bereich *Plan* unter *Blueprint*: als Standbild ohne Skripte, mit Homies Menü dazu. Weitere HTML-Dateien dort erscheinen als zusätzliche Punkte unter *Mehr*. Solche Seiten laufen abgeschottet: Skripte dürfen laufen, kommen aber nicht an Homies Anmeldung oder Schnittstellen und laden nichts aus dem Internet nach (außer Bildern).
 
 ## Module
 

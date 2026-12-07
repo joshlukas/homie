@@ -1,4 +1,4 @@
-"""„Bild des Tages“: wählt aus einem Ordner jeden Tag ein Bild für „Mein Tag“.
+"""„Bild des Tages“: wählt aus einem Ordner jeden Tag ein Bild für „Heute“.
 
 Der Ordner wird nur gelesen (im Container nur lesbar eingehängt). Wie die Bilder hineinkommen, ist Homie gleich –
 zum Beispiel über die freiwillige Netzwerk-Freigabe aus docker-compose.yml. Jeden Tag ist ein anderes Bild dran,

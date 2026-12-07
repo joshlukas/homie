@@ -1,4 +1,28 @@
+{#- Ein Menü für alle Seiten. Am PC ein Band oben, am Handy eine Leiste unten (menue.css).
+    Vorn stehen nur die Seiten für jeden Tag (module.py: platz="haupt"); der Rest steht unter „Mehr“, Neues kommt über das Plus hinein. -#}
+{%- set symbole = {
+  "tag": '<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
+  "finanzen": '<path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zm0 0a2 2 0 0 1 2-2h10v2M16 13.5h.01"/>',
+  "dokumente": '<path d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm7 0v5h5M9 13h6M9 17h4"/>'} -%}
+{%- set aktiv = menue | map(attribute="id") | list -%}
+{%- set haupt = menue | selectattr("platz", "equalto", "haupt") | list -%}
+{%- set weitere = menue | selectattr("platz", "equalto", "mehr") | list -%}
+{%- if not haupt %}{% set haupt, weitere = weitere, [] %}{% endif -%}
+{%- macro hier(p) %}{% if pfad == p or pfad.startswith(p ~ "/") %} aria-current="page"{% endif %}{% endmacro -%}
+{%- macro bild(inhalt) %}<svg viewBox="0 0 24 24" aria-hidden="true">{{ inhalt | safe }}</svg>{% endmacro -%}
 <nav class="menue" aria-label="Hauptmenü"><a class="marke" href="/"><i></i><span>Homie</span></a><div class="tabs">
-{%- for m in menue %}<a href="{{ m.pfad }}"{% if pfad == m.pfad or pfad.startswith(m.pfad ~ '/') %} aria-current="page"{% endif %}>{{ m.titel }}</a>{% endfor %}
-{%- for s in eigene_seiten %}<a href="/s/{{ s.id }}">{{ s.titel }}</a>{% endfor %}</div>
-<form method="post" action="/logout" class="abmelden"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit">Abmelden</button></form></nav>
+{%- for m in haupt %}<a class="{{ m.id }}" href="{{ m.pfad }}"{{ hier(m.pfad) }}>{{ bild(symbole.get(m.id, '<circle cx="12" cy="12" r="7"/>')) }}<span>{{ m.titel }}</span></a>{% endfor %}
+<details class="weitere"><summary>{{ bild('<path d="M5 7h14M5 12h14M5 17h14"/>') }}<span>Mehr</span></summary><div class="blatt">
+{%- for m in weitere %}<a href="{{ m.pfad }}"{{ hier(m.pfad) }}>{{ m.titel }}</a>{% endfor %}
+{%- if gesehen_da %}<a href="/m/gesehen"{{ hier("/m/gesehen") }}>Gesehen</a>{% endif %}
+{%- for s in eigene_seiten %}<a href="/s/{{ s.id }}">{{ s.titel }}</a>{% endfor %}
+<form method="post" action="/logout" class="abmelden"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit">Abmelden</button></form></div></details></div>
+{%- if "aufnahme" in aktiv %}
+<details class="plus"><summary aria-label="Neu: sprechen, tippen, Foto oder Frage">{{ bild('<path d="M12 5v14M5 12h14"/>') }}<span>Neu</span></summary><div class="blatt">
+<a href="/m/aufnahme?start=1">Sprechen</a>{% if "gedaechtnis" in aktiv %}<a href="/m/gedaechtnis#notiz">Notiz tippen</a>{% endif %}
+<button type="button" data-waehlen="foto">Foto aufnehmen</button><button type="button" data-waehlen="datei">Datei oder Kontoauszug</button>
+{% if "gedaechtnis" in aktiv %}<a href="/m/gedaechtnis#frage">Gedächtnis fragen</a>{% endif %}
+<input type="file" multiple hidden data-hochladen data-meldung="plusmeldung" data-csrf="{{ csrf }}"></div></details>
+<p id="plusmeldung" data-klasse="plusmeldung" class="plusmeldung" role="status" hidden></p>
+<script src="/static/hochladen.js" defer></script>
+{%- endif %}</nav>

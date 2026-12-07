@@ -6,6 +6,7 @@
 {% block inhalt %}
 <section class="kopf">
   <h1>Gedächtnis</h1>
+  {% include "_unterband.html" %}
   <p class="leiser">Frag, was du dir notiert, abgelegt oder über dich festgehalten hast. Die Antwort kommt von der KI in deinem Heimnetz und nennt ihre Fundstellen.</p>
   {% if stand %}<p class="leiser klein stand">Kennt {{ stand.kennt | join(' · ') or 'noch nichts' }}{% if stand.zuletzt %} – zuletzt eingelesen {{ stand.zuletzt }}{% endif %}</p>
   {% else %}<p class="meldung" role="alert">Das Gedächtnis ist gerade nicht erreichbar.</p>{% endif %}

@@ -381,7 +381,19 @@ class Erkunden(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(r.status, 200)
         for erwartet in ("/static/mein-tag.js", "/static/mein-tag.css", 'id="hinweise"', "data-csrf=", 'href="/m/tag" aria-current="page"', "Abmelden"):
             self.assertIn(erwartet, text)
-        self.assertIn("img-src 'self' data: https:", r.headers["Content-Security-Policy"])
+        # Menü: vorn nur die Seiten für jeden Tag, der Rest steht unter „Mehr“
+        vorn, mehr = text.split('<details class="weitere">')
+        self.assertIn(">Heute</span>", vorn)
+        self.assertNotIn('href="/m/gesundheit"', vorn)
+        self.assertIn('href="/m/gesundheit"', mehr.split("</details>")[0])
+        self.assertNotIn('class="plus"', text)                                          # ohne Notiz-Assistent gibt es nichts aufzunehmen
+        # Trainingskalender und Gesehenes sind eigene Ansichten; nur dort dürfen Plakate von https-Adressen kommen
+        r2 = await self.c.get("/m/gesundheit/training")
+        self.assertIn('data-ansicht="training"', await r2.text())
+        self.assertIn("img-src 'self' data: https:", r2.headers["Content-Security-Policy"])
+        self.assertNotIn("https:", r.headers["Content-Security-Policy"])
+        self.assertEqual((await self.c.get("/m/gedaechtnis/notizen")).status, 404)      # Modul nicht aktiv
+        self.assertEqual((await self.c.get("/m/gesehen")).status, 404)                  # keine Yamtrack-Datenbank
         self.assertNotIn(GUT, text)
         for datei in ("mein-tag.js", "mein-tag.css"):
             r = await self.c.get(f"/static/{datei}")
@@ -396,7 +408,7 @@ class Erkunden(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("ruhepuls", d["gesundheit"]["aktuell"])                        # „unknown“ fehlt
         self.assertEqual((len(d["gesundheit"]["tage"]), d["gesundheit"]["tage"][-1]["schritte"]), (30, 8432))   # der Guide vergleicht mit einem Monat
         self.assertEqual(d["tage"], 7)
-        self.assertEqual({"kopf", "hinweise", "agenda", "ampeln", "ruhig"} - set(d["guide"]), set())
+        self.assertEqual({"kopf", "hinweise", "agenda", "ampeln", "ruhig", "wichtig", "geld"} - set(d["guide"]), set())
         self.assertTrue(any("nicht verbunden" in f for f in d["fehler"]))               # Notiz-Assistent fehlt hier noch
         self.assertEqual((d["finanzen"], d["yamtrack"], d["eintraege"]), (None, None, []))
         self.assertNotIn(GUT, json.dumps(d))
@@ -453,7 +465,7 @@ class Erkunden(unittest.IsolatedAsyncioTestCase):
         r = await self.c.get("/m/aufnahme")
         text = await r.text()
         self.assertEqual(r.status, 200)
-        for erwartet in ('id="knopf"', 'id="zeit"', 'id="nachsenden"', "Sprachnotiz", "/static/aufnahme.js", "/static/aufnahme.css", "data-csrf=", 'href="/m/aufnahme" aria-current="page"'):
+        for erwartet in ('id="knopf"', 'id="zeit"', 'id="nachsenden"', "Sprachnotiz", "/static/aufnahme.js", "/static/aufnahme.css", "data-csrf=", '<details class="plus">', 'href="/m/aufnahme?start=1"', 'href="/m/gedaechtnis#notiz"'):
             self.assertIn(erwartet, text)
         self.assertNotIn(GUT, text)
         # Skripte tragen ihre Fassung in der Adresse und werden nie ungeprüft aus dem Zwischenspeicher genommen
@@ -461,7 +473,8 @@ class Erkunden(unittest.IsolatedAsyncioTestCase):
         self.assertRegex(text, r'href="/static/menue\.css\?v=[0-9a-f]{10}"')
         self.assertEqual((await self.c.get("/static/aufnahme.js?v=abc")).headers["Cache-Control"], "no-cache")
         tagskript = await (await self.c.get("/static/mein-tag.js")).text()
-        self.assertGreaterEqual(tagskript.count("  teil("), 12)      # jeder Teil von „Mein Tag“ fängt seine Fehler selbst
+        self.assertGreaterEqual(tagskript.count("  teil("), 6)       # jeder Teil von „Heute“ fängt seine Fehler selbst
+        self.assertIn('data-ansicht="notizen"', await (await self.c.get("/m/gedaechtnis/notizen")).text())
         skript = await (await self.c.get("/static/aufnahme.js")).text()
         for erwartet in ("/m/aufnahme/senden", "X-Homie-CSRF", "indexedDB", "wakeLock"):
             self.assertIn(erwartet, skript)
@@ -561,7 +574,7 @@ class Erkunden(unittest.IsolatedAsyncioTestCase):
         # Finanzen: geteilte Ausgaben und Vorschlag
         text = await (await self.c.get("/m/finanzen")).text()
         for erwartet in ("Geteilte Ausgaben", "Person A", "bekommt noch", "12,50 €", "Person B", "schuldet noch", "310 € in den letzten 30 Tagen", "Wocheneinkauf",
-                         "Geteilte Ausgabe?", "Drogerie", "31,90 €", "/m/entscheid/finanzen"):
+                         "Käufe teilen?", "Drogerie", "31,90 €", "/m/entscheid/finanzen"):
             self.assertIn(erwartet, text)
         # Assistent: KI-Nutzung, Profil, Vorschlag
         r = await self.c.get("/m/assistent", allow_redirects=False)
@@ -686,7 +699,7 @@ class Erkunden(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Format", (await r.json())["fehler"])
         self.assertEqual((await self.c.post("/m/finanzen/import", data=b"x" * 5_000_001, headers=kopf)).status, 413)
         self.assertEqual((await self.c.post("/m/finanzen/import", data=b"Buchung;" + b"x" * 200)).status, 403)       # ohne Sicherheitsmarke
-        for seite, erwartet in (("/m/aufnahme", ('data-waehlen="foto"', 'data-waehlen="datei"', "/static/hochladen.js")), ("/m/finanzen", ('data-waehlen="datei"', "Beleg fotografieren"))):
+        for seite, erwartet in (("/m/aufnahme", ('data-waehlen="foto"', 'data-waehlen="datei"', "/static/hochladen.js")), ("/m/finanzen", ('data-waehlen="datei"', "Kontoauszug hochladen"))):
             text = await (await self.c.get(seite)).text()
             for e in erwartet:
                 self.assertIn(e, text)

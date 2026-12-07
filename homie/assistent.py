@@ -158,13 +158,36 @@ def _monatsende(prognose) -> dict | None:
     for x in me.get("noch_rein") or []:
         if isinstance(x, dict) and isinstance(x.get("betrag"), (int, float)):
             zeilen.append({"text": _kurzname(x.get("wer")), "neben": wann(x.get("tag")).replace("kommt noch", "kommt noch rein"), "betrag": "+ " + _euro(abs(x["betrag"])), "art": "rein"})
-    return {"zeilen": zeilen, "frei": _euro(me["frei"], 0), "frei_minus": me["frei"] < 0,
+    # Dieselbe Rechnung in höchstens vier Zeilen; die einzelnen Posten klappen auf.
+    roh = lambda liste: [x["betrag"] for x in liste or [] if isinstance(x, dict) and isinstance(x.get("betrag"), (int, float))]
+    ab, rein = roh(me.get("noch_ab")), roh(me.get("noch_rein"))
+    karte = [z for z in zeilen if z["text"].startswith("Kreditkarte") and z["art"] == "ab"]
+    karte_summe = (ka["jetzt"] + ka["monat"]) if ka and all(isinstance(ka.get(k), (int, float)) for k in ("jetzt", "monat")) else me.get("karte") or 0
+    gruppen = [{"text": "Girokonto", "neben": zeilen[0]["neben"], "betrag": _euro(me["giro"], 0), "art": "start", "posten": []}]
+    if karte:
+        gruppen.append({"text": "Kreditkarte", "neben": "", "betrag": "− " + _euro(karte_summe, 0), "art": "ab", "posten": karte})
+    if ab:
+        gruppen.append({"text": f"Geht noch weg ({len(ab)})", "neben": "", "betrag": "− " + _euro(sum(map(abs, ab)), 0), "art": "ab",
+                        "posten": [z for z in zeilen if z["art"] == "ab" and z not in karte]})
+    if rein:
+        gruppen.append({"text": f"Kommt noch rein ({len(rein)})", "neben": "", "betrag": "+ " + _euro(sum(map(abs, rein)), 0), "art": "rein",
+                        "posten": [z for z in zeilen if z["art"] == "rein"]})
+    je_tag = max(me["frei"], 0) / ((me.get("rest_tage") or 0) + 1)      # rest_tage zählt ab morgen, heute gehört dazu
+    return {"zeilen": zeilen, "gruppen": gruppen, "je_tag": _euro(je_tag, 0), "frei": _euro(me["frei"], 0), "frei_minus": me["frei"] < 0,
             "ueblich": _euro(me["ueblich_rest"], 0), "rest_tage": me.get("rest_tage"), "monate": me.get("grundlage_monate"),
             "uebrig": _euro(me["uebrig"], 0), "uebrig_minus": me["uebrig"] < 0}
 
 
+def _arten(karte) -> list[dict]:
+    """Kartenkäufe des Monats nach Art, mit dem eigenen Schnitt zum Vergleich."""
+    roh = [k for k in (karte or {}).get("kategorien") or [] if isinstance(k, dict) and all(isinstance(k.get(f), (int, float)) for f in ("monat", "schnitt"))]
+    hoch = max([max(k["monat"], k["schnitt"]) for k in roh] or [1]) or 1
+    return [{"name": k.get("name", ""), "betrag": _euro(k["monat"], 0), "schnitt": _euro(k["schnitt"], 0), "anteil": max(0, int(100 * k["monat"] / hoch)),
+             "mehr": k["monat"] > k["schnitt"] * 1.1 and k["monat"] - k["schnitt"] > 10} for k in sorted(roh, key=lambda k: -k["monat"])]
+
+
 async def finanzen(basis: str, token: str) -> dict:
-    """Alles für die Seite Finanzen: budget (Monatsverlauf, einmalige Ausgaben), konten, monate (letzte sechs mit
+    """Alles für die Seite Geld: monatsende (die Rechnung), budget (ältere Rechnung, einmalige Ausgaben), arten, konten, monate (letzte sechs mit
     Balkenanteilen), offen (erwartete Abbuchungen), abos, letzte Umsätze, vorschlaege (für die gemeinsame Abrechnung)
     und geteilt (siehe geteilt). Beträge kommen als fertiger Text („1.234 €“), „–“ wenn eine Zahl fehlt."""
     roh, teilen = await asyncio.gather(_holen(basis, token, "/api/finanzen"), geteilt(basis, token))
@@ -187,6 +210,7 @@ async def finanzen(basis: str, token: str) -> dict:
                        "minus": netto < 0, "anteil_ein": int(100 * abs(ein) / hoch), "anteil_aus": int(100 * abs(aus) / hoch)})
     return {
         "geteilt": teilen,
+        "arten": _arten(roh.get("karte")),
         "vorschlaege": [{"id": v.get("id", ""), "text": f"{_datum(v.get('tag'))[:-4]} {v.get('name') or v.get('wer', '')}", "betrag": _euro(v.get("betrag"))}
                         for v in offen.get("liste", [])] if isinstance(offen.get("liste"), list) else [],
         "hinweis": roh.get("hinweis") or "",

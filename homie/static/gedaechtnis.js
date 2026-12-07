@@ -118,7 +118,7 @@ $("notizform").addEventListener("submit", async (e) => {
   try {
     await senden("/m/gedaechtnis/notiz", text, "text/plain; charset=utf-8");
     $("notiz").value = "";
-    lage.textContent = "Gespeichert. Die Notiz wird in etwa zwei Minuten ausgewertet und steht dann in „Mein Tag“; im Gedächtnis ist sie bis zu zehn Minuten später.";
+    lage.textContent = "Gespeichert. Die Notiz wird in etwa zwei Minuten ausgewertet und steht dann unter „Notizen“; im Gedächtnis ist sie bis zu zehn Minuten später.";
     lage.className = "lage gut";
   } catch (f) { lage.textContent = "Nicht gespeichert: " + f.message; lage.className = "lage schlecht"; }
   knopf.disabled = false;

@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import ipaddress
 import json
+import os
 import re
 import secrets
 import time
@@ -177,6 +178,11 @@ def _blueprint_tabs(app: web.Application, stand: list) -> list[dict]:
     return tabs
 
 
+def _gesehen_da(app: web.Application) -> bool:
+    """„Gesehen“ gibt es nur, wenn die Yamtrack-Datenbank eingehängt ist (und der Abruf dafür freigeschaltet, siehe _ansicht)."""
+    return bool(app[K_EINST].yamtrack) and os.path.exists(app[K_EINST].yamtrack)
+
+
 def _seite(request: web.Request, vorlage: str, status: int = 200, **werte) -> web.Response:
     app = request.app
     sitzung = request.get(K_SITZUNG)
@@ -186,7 +192,7 @@ def _seite(request: web.Request, vorlage: str, status: int = 200, **werte) -> we
         menue = [s.modul for s in stand if s.aktiv and s.modul.menue]
         werte.setdefault("bp_tabs", _blueprint_tabs(app, stand))
     html = app[K_JINJA].get_template(vorlage).render(
-        version=VERSION, pfad=request.path, menue=menue, csrf=sitzung.csrf if sitzung else "",
+        version=VERSION, pfad=request.path, menue=menue, gesehen_da=bool(menue) and _gesehen_da(app), csrf=sitzung.csrf if sitzung else "",
         eigene_seiten=[e for e in _eigene_seiten(app) if e["id"] != "blueprint"] if sitzung is not None else [], **werte
     )
     # Jede Fassung der Skripte und der Gestaltung bekommt eine eigene Adresse – ein altes Stück im Browser passt dann nie zur neuen Seite.
@@ -535,11 +541,13 @@ async def dokument_datei(request: web.Request) -> web.Response:
         "Content-Security-Policy": "frame-ancestors 'self'", "X-Frame-Options": "SAMEORIGIN"})
 
 
+# Filmplakate kommen von https-Adressen; alles andere bleibt auf Homie selbst beschränkt.
+CSP_PLAKATE = KOPFZEILEN["Content-Security-Policy"].replace("img-src 'self' data:", "img-src 'self' data: https:")
+
+
 async def _seite_tag(request: web.Request, modul: module.Modul) -> web.Response:
-    """Die Seite selbst ist nur das Gerüst; ihr Inhalt kommt über /api/tag. Bilder dürfen von https-Adressen kommen (Filmplakate)."""
-    antwort = _seite(request, "tag.html", modul=modul)
-    antwort.headers["Content-Security-Policy"] = KOPFZEILEN["Content-Security-Policy"].replace("img-src 'self' data:", "img-src 'self' data: https:")
-    return antwort
+    """Die Seite selbst ist nur das Gerüst; ihr Inhalt kommt über /api/tag."""
+    return _seite(request, "tag.html", modul=modul)
 
 
 def _ich(app: web.Application) -> str:
@@ -600,12 +608,12 @@ async def _seite_gesundheit(request: web.Request, modul: module.Modul) -> web.Re
         fehler = str(e)
     helfer = _zugang(request.app, "assistent", ("token",))      # freiwillige Ergänzung: langer Verlauf und Trainings
     lang = await assistent.gesundheit(helfer[0], helfer[1]["token"]) if helfer else None
-    return _seite(request, "gesundheit.html", status=200 if daten else 502, modul=modul, daten=daten, fehler=fehler, lang=lang,
+    return _seite(request, "gesundheit.html", status=200 if daten else 502, modul=modul, daten=daten, fehler=fehler, lang=lang, unterband=KOERPER_TABS if lang else [],
                   meldung=request.query.get("meldung", ""))
 
 
 async def _seite_aufnahme(request: web.Request, modul: module.Modul) -> web.Response:
-    """Der große Aufnahmeknopf. Was daraus geworden ist, steht in „Mein Tag“."""
+    """Der große Aufnahmeknopf. Was daraus geworden ist, steht unter Gedächtnis › Notizen."""
     return _seite(request, "aufnahme.html", modul=modul)
 
 
@@ -693,7 +701,7 @@ async def finanzen_import(request: web.Request) -> web.Response:
     aktiv = any(s.aktiv and s.modul.id == "finanzen" for s in module.stand(request.app[K_DB], request.app[K_ABLAGE]))
     zugang = _zugang(request.app, "assistent", ("token",)) if aktiv else None
     if zugang is None:
-        return web.json_response({"fehler": "Das Modul Finanzen ist nicht aktiv."}, status=404)
+        return web.json_response({"fehler": "Das Modul Geld ist nicht aktiv."}, status=404)
     inhalt = await _roh(request, assistent.MAX_AUSZUG)
     if inhalt is None:
         return web.json_response({"fehler": "Die Datei ist zu groß (höchstens 5 MB)."}, status=413)
@@ -748,7 +756,7 @@ def _gedaechtnis(request: web.Request) -> tuple[str, str] | None:
 
 async def _seite_gedaechtnis(request: web.Request, modul: module.Modul) -> web.Response:
     zugang = _gedaechtnis(request)
-    return _seite(request, "gedaechtnis.html", modul=modul, stand=await gedaechtnis.stand(*zugang) if zugang else None)
+    return _seite(request, "gedaechtnis.html", modul=modul, stand=await gedaechtnis.stand(*zugang) if zugang else None, unterband=NOTIZ_TABS)
 
 
 async def gedaechtnis_frage(request: web.Request) -> web.Response:
@@ -1025,6 +1033,38 @@ def _bereich(request: web.Request, kennung: str) -> module.Modul:
     raise web.HTTPSeeOther("/blueprint/dienste")
 
 
+NOTIZ_TABS = [{"pfad": "/m/gedaechtnis", "titel": "Fragen"}, {"pfad": "/m/gedaechtnis/notizen", "titel": "Notizen"}]
+KOERPER_TABS = [{"pfad": "/m/gesundheit", "titel": "Werte"}, {"pfad": "/m/gesundheit/training", "titel": "Training"}]
+
+
+def _ansicht(request: web.Request, ansicht: str, titel: str, tabs: list[dict] | None = None) -> web.Response:
+    """Eine Ansicht hinter „Heute“ (Notizen, Training, Gesehen): nur das Gerüst, static/ansichten.js zeichnet sie aus /api/tag."""
+    antwort = _seite(request, "ansicht.html", ansicht=ansicht, titel=titel, unterband=tabs or [])
+    antwort.headers["Content-Security-Policy"] = CSP_PLAKATE
+    return antwort
+
+
+async def notizen(request: web.Request) -> web.Response:
+    _aktiv(request, "gedaechtnis")
+    return _ansicht(request, "notizen", "Gedächtnis", NOTIZ_TABS)
+
+
+async def training(request: web.Request) -> web.Response:
+    _aktiv(request, "gesundheit")
+    return _ansicht(request, "training", "Gesundheit", KOERPER_TABS)
+
+
+async def gesehen(request: web.Request) -> web.Response:
+    if not _gesehen_da(request.app):
+        raise web.HTTPNotFound(text="Yamtrack ist nicht eingehängt.")
+    return _ansicht(request, "gesehen", "Gesehen")
+
+
+def _aktiv(request: web.Request, kennung: str) -> None:
+    if not any(s.aktiv and s.modul.id == kennung for s in module.stand(request.app[K_DB], request.app[K_ABLAGE])):
+        raise web.HTTPNotFound(text="Dieses Modul ist nicht aktiv.")
+
+
 async def blueprint_netz(request: web.Request) -> web.Response:
     modul = _bereich(request, "netzplan")
     virt, virt_fehler = None, ""
@@ -1103,6 +1143,9 @@ def app_bauen(einst: Einstellungen, erkundung_ziele: list[str] | None = None, er
         *[web.get(weg + zusatz, frueher) for weg in FRUEHER for zusatz in ("", "/") if not weg.endswith(".html") or not zusatz],
         web.get("/s/{name}", eigene_seite),
         web.post("/m/entscheid/{art:finanzen|training|profil|betrag}", entscheid),
+        web.get("/m/gedaechtnis/notizen", notizen),
+        web.get("/m/gesundheit/training", training),
+        web.get("/m/gesehen", gesehen),
         web.get("/m/{id}", modulseite),
         web.get("/api/zustand", api_zustand),
         web.get("/api/module", api_module),

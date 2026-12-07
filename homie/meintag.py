@@ -1,4 +1,4 @@
-"""„Mein Tag“: trägt für die große Tagesseite alles in einer Antwort zusammen.
+"""„Heute“ und seine Ansichten (Notizen, Training, Gesehen): trägt alles in einer Antwort zusammen.
 
 Quellen sind die verbundenen Dienste: der Notiz-Assistent (Einträge, Gesundheitsverlauf, Finanzen, geteilte
 Ausgaben, KI-Kosten, Profil), Home Assistant (heutige Werte vom Handy, Kalender) und – falls seine Datenbank
@@ -164,7 +164,7 @@ def _yamtrack(datei: str) -> dict:
 
 
 async def schnappschuss(helfer_zugang, ha_zugang, tage: int = 7, ich: str = "", yamtrack_db: str = "") -> dict:
-    """Holt alles für „Mein Tag“ gleichzeitig und gibt es roh zurück (die Schlüsse zieht guide.py).
+    """Holt alles für „Heute“ gleichzeitig und gibt es roh zurück (die Schlüsse zieht guide.py).
 
     Felder: eintraege/kategorien (Notizen der letzten `tage`), gesundheit, kalender, finanzen, cospend, claude, profil,
     yamtrack – jeweils None, wenn die Quelle fehlt oder ausfällt; fehler sammelt verständliche Gründe dafür.

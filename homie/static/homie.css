@@ -285,11 +285,6 @@ pre.profil { margin: 4px 0 10px; white-space: pre-wrap; overflow-wrap: anywhere;
 .alt { text-decoration: line-through; }
 
 /* ---------- Blueprint: Bereiche unter einem Menüpunkt ---------- */
-.unterband { display: inline-flex; gap: 2px; padding: 4px; margin: 0 0 16px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--glas-kante); max-width: 100%; overflow-x: auto; scrollbar-width: none; }
-.unterband::-webkit-scrollbar { display: none; }
-.unterband a { flex: none; padding: 7px 16px; border-radius: 999px; color: var(--muted); font-size: 13.5px; font-weight: 600; text-decoration: none; }
-.unterband a:hover { color: var(--text); }
-.unterband a[aria-current="page"] { background: var(--g-violet); color: #fff; box-shadow: 0 8px 18px -8px rgba(106, 92, 255, 0.9); }
 body.voll { height: 100dvh; overflow: hidden; }
 body.voll main { max-width: none; padding: 0; display: flex; flex-direction: column; min-height: 0; }
 body.voll .unterband { align-self: flex-start; margin: 0 16px 10px; }
@@ -303,20 +298,31 @@ iframe.plan { flex: 1; min-height: 0; width: 100%; border: 0; background: var(--
 .einmalig { margin: 10px 2px 0; overflow-wrap: anywhere; }
 .einmalig b { color: var(--text); font-weight: 600; }
 
-/* ---------- Finanzen: „Bis Monatsende“ als Rechnung zum Nachprüfen ---------- */
-.rechnung { padding: 18px 20px; }
-.rechnung h2 { margin: 0 0 8px; font-size: 18px; }
-.rechnung ul { list-style: none; margin: 0; padding: 0; }
-.rechnung li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--glas-kante); }
-.rechnung li > div { min-width: 0; }
-.rechnung li b { font-weight: 600; overflow-wrap: anywhere; }
-.rechnung li small { display: block; color: var(--faint); font-size: 12.5px; }
-.rechnung li > span { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.rechnung li.rein > span { color: var(--good); }
-.rechnung li.summe { border-bottom: 0; border-top: 2px solid var(--glas-kante); margin-top: 2px; padding-top: 12px; }
-.rechnung li.summe b, .rechnung li.summe > span { font-family: var(--titel); font-size: 22px; }
-.rechnung li.summe.minus > span, .rechnung .ausblick.minus b { color: var(--bad); }
-.rechnung .ausblick { margin: 10px 0 0; line-height: 1.5; }
-.rechnung .ausblick b { color: var(--good); }
-.rechnung details { margin-top: 10px; }
-.rechnung summary { cursor: pointer; color: var(--muted); font-size: 13.5px; }
+/* ---------- Geld: eine Zahl, die Rechnung in vier Zeilen, der Rest klappt auf ---------- */
+.unsichtbar { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+body.geld main { max-width: 980px; }
+.geldseite { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+.kontingent span { color: var(--muted); font-size: 14px; }
+.kontingent b { display: block; font: 600 46px/1.1 var(--titel); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.kontingent p { margin: 6px 0 18px; color: var(--muted); }
+.kontingent.minus b, .kontingent strong.minus { color: var(--bad); }
+.klappliste > * { margin: 0; border-top: 1px solid var(--glas-kante); }
+.klappliste > *:last-child { border-bottom: 1px solid var(--glas-kante); }
+.klappliste summary, .klappliste > p { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 0; font-size: 15.5px; }
+.klappliste summary { list-style: none; cursor: pointer; }
+.klappliste summary::-webkit-details-marker { display: none; }
+.klappliste summary::after { content: ""; flex: none; width: 7px; height: 7px; margin: 0 4px 4px; border: solid var(--faint); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.klappliste details[open] > summary::after { transform: rotate(225deg); margin-bottom: -4px; }
+.klappliste summary > span, .klappliste > p > span { flex: 1; min-width: 0; }
+.klappliste > p > b { margin-right: 25px; }
+.klappliste summary > b, .klappliste > p > b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.klappliste b.rein { color: var(--good); }
+.klappliste p small { display: inline; margin-left: 6px; color: var(--faint); }
+.klappliste details > :not(summary) { margin: 0 0 14px; }
+.klappliste .buchungen small { white-space: normal; }
+.arten { list-style: none; padding: 0; }
+.arten li { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) 84px; align-items: center; gap: 12px; padding: 7px 0; font-size: 14.5px; }
+.arten .balken.mehr i { background: var(--warn); }
+.arten b { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.arten small { display: block; margin: 0; color: var(--faint); font-size: 12px; font-weight: 400; }
+@media (max-width: 760px) { .geldseite { grid-template-columns: minmax(0, 1fr); gap: 18px; } .kontingent b { font-size: 40px; } .kontingent p { margin-bottom: 12px; } }

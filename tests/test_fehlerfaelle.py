@@ -108,8 +108,8 @@ class FreiBisMonatsende(unittest.TestCase):
                  "offen": [{"wer": "Haushalt", "betrag": "760 €", "tag": 27}], "abos": [], "geteilt": None, "vorschlaege": [], "hinweis": ""}
         html = env.get_template("finanzen.html").render(daten=daten, fehler="", meldung="", csrf="x", version="t", pfad="/m/finanzen", menue=[],
                                                         eigene_seiten=[])
-        for erwartet in ("Bis Monatsende", "Girokonto heute", "− 612,40 €", "Frei bis Monatsende", "1.161 €",
-                         "bleiben am Monatsende etwa 361 € übrig", "auch Sparen"):
+        for erwartet in ("Frei bis Monatsende", "1.161 €", "39 € pro Tag", "Girokonto", "2.480 €", "Kreditkarte", "− 612,40 €", "Geht noch weg (3)", "− 827 €",
+                         "Kommt noch rein (1)", "+ 120 €", "bleiben am Ende etwa 361\u00a0€ übrig", "auch Sparen"):
             self.assertIn(erwartet, html)
         self.assertNotIn("Kommt diesen Monat noch", html)      # steht schon in der Rechnung
 
@@ -120,10 +120,13 @@ class FreiBisMonatsende(unittest.TestCase):
         geld = [h["text"] for h in g["hinweise"] if h["bereich"] == "Geld"]
         self.assertTrue(any("1.161 € frei" in t and "361 € übrig" in t for t in geld), geld)
         self.assertEqual([(a["wert"], a["text"]) for a in g["ampeln"] if a["bereich"] == "Geld"], [("1.161 €", "frei bis Monatsende")])
+        # „Heute“: die eine Zahl, je Tag mit heute (29 Tage + heute); ist alles gut, gibt es keine Warnung
+        self.assertEqual((g["geld"]["frei"], round(g["geld"]["je_tag"], 2), g["geld"]["ton"], g["wichtig"]), (1160.6, 38.69, "gut", []))
         knapp = {**ME, "uebrig": -300.0}
         d["finanzen"]["prognose"]["monatsende"] = knapp
         g = guide.erstellen(d, dt.datetime(2026, 12, 2, 9, 0, tzinfo=zone()))
         self.assertTrue(any("fehlen am Ende etwa 300 €" in h["text"] for h in g["hinweise"]))
+        self.assertEqual([h["ton"] for h in g["wichtig"]], ["kritisch"])
 
 
 class KartenAbrechnung(unittest.TestCase):
