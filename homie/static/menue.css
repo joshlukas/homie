@@ -28,11 +28,11 @@ nav.menue .plus { justify-self: end; }
 nav.menue .plus > summary { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 16px 0 12px; border-radius: 999px; color: #fff; font: inherit; background: linear-gradient(120deg, #6a5cff, #c05cff); }
 nav.menue .plus > summary svg { display: block; width: 18px; height: 18px; stroke-width: 2.4; }
 nav.menue :is(a, summary, button):focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-nav.menue .blatt { position: absolute; top: calc(100% + 12px); right: 0; min-width: 210px; padding: 6px; border-radius: 16px; background: #1c2044; border: 1px solid rgba(255, 255, 255, 0.16); box-shadow: 0 24px 50px -18px rgba(3, 4, 18, 0.95); }
-nav.menue .blatt :is(a, button) { display: block; box-sizing: border-box; width: 100%; min-height: 0; margin: 0; padding: 11px 14px; border: 0; border-radius: 11px; background: none; box-shadow: none; transform: none; filter: none;
+nav.menue .menueblatt { position: absolute; top: calc(100% + 12px); right: 0; min-width: 210px; padding: 6px; border-radius: 16px; background: #1c2044; border: 1px solid rgba(255, 255, 255, 0.16); box-shadow: 0 24px 50px -18px rgba(3, 4, 18, 0.95); }
+nav.menue .menueblatt :is(a, button) { display: block; box-sizing: border-box; width: 100%; min-height: 0; margin: 0; padding: 11px 14px; border: 0; border-radius: 11px; background: none; box-shadow: none; transform: none; filter: none;
   color: #f6f7fd; font: 600 14.5px/1.4 "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif; text-align: left; text-decoration: none; cursor: pointer; }
-nav.menue .blatt :is(a, button):hover { background: rgba(255, 255, 255, 0.08); }
-nav.menue .blatt a[aria-current="page"] { color: #b9b0ff; }
+nav.menue .menueblatt :is(a, button):hover { background: rgba(255, 255, 255, 0.08); }
+nav.menue .menueblatt a[aria-current="page"] { color: #b9b0ff; }
 nav.menue .abmelden { margin: 5px 0 0; padding: 5px 0 0; border-top: 1px solid rgba(255, 255, 255, 0.12); }
 nav.menue .abmelden button { color: #a9aed0; }
 nav.menue .plusmeldung { position: absolute; top: calc(100% + 10px); right: 16px; left: auto; margin: 0; max-width: min(360px, calc(100vw - 32px)); padding: 11px 15px; border-radius: 13px;
@@ -44,7 +44,7 @@ nav.menue .plusmeldung.gut { border-color: #3ddc97; } nav.menue .plusmeldung.sch
 .unterband { display: inline-flex; gap: 2px; padding: 4px; margin: 0 0 16px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.13); max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .unterband::-webkit-scrollbar { display: none; }
 .unterband a { flex: none; padding: 7px 16px; border-radius: 999px; color: #b3b8dd; font-size: 13.5px; font-weight: 600; text-decoration: none; }
-h1 + .unterband { margin-top: 12px; }
+.kopf > .unterband { display: flex; width: fit-content; margin: 12px 0 0; }
 .unterband a:hover { color: #eef0ff; text-decoration: none; }
 .unterband a[aria-current="page"] { background: #6a5cff; color: #fff; }
 
@@ -62,7 +62,7 @@ h1 + .unterband { margin-top: 12px; }
   nav.menue .tabs > a[aria-current="page"], nav.menue .weitere:has([aria-current]) > summary { background: none; color: #b9b0ff; }
   nav.menue .plus > summary { width: 46px; height: 46px; padding: 0; margin: 0 auto; justify-content: center; border-radius: 50%; }
   nav.menue .plus > summary span { display: none; }
-  nav.menue .blatt { top: auto; bottom: calc(100% + 8px); right: 10px; left: 10px; }
-  nav.menue .blatt :is(a, button) { padding: 14px 16px; font-size: 16px; }
+  nav.menue .menueblatt { top: auto; bottom: calc(100% + 8px); right: 10px; left: 10px; }
+  nav.menue .menueblatt :is(a, button) { padding: 14px 16px; font-size: 16px; }
   nav.menue .plusmeldung { top: auto; bottom: calc(100% + 10px); left: 12px; right: 12px; max-width: none; }
 }

@@ -91,7 +91,7 @@ ME = {"giro": 2480.0, "giro_stand": "2026-12-02", "karte": 612.4, "karte_stand":
 
 class FreiBisMonatsende(unittest.TestCase):
     def test_rechnung_zeile_fuer_zeile(self):
-        m = assistent._monatsende({"monatsende": ME})
+        m = assistent._monatsende({"monatsende": ME}, dt.date(2026, 12, 2))
         self.assertEqual([(z["text"], z["betrag"]) for z in m["zeilen"]],
                          [("Girokonto heute", "2.480,00 €"), ("Kreditkarte", "− 612,40 €"), ("Fitness", "− 55,00 €"),
                           ("Funknetz", "− 12,00 €"), ("Haushalt", "− 760,00 €"), ("Eltern", "+ 120,00 €")])
@@ -100,11 +100,20 @@ class FreiBisMonatsende(unittest.TestCase):
         self.assertEqual((m["frei"], m["uebrig"], m["uebrig_minus"]), ("1.161 €", "361 €", False))
         self.assertIsNone(assistent._monatsende({"giro_ende": 5}))      # ältere Lieferung: dann gibt es die Rechnung nicht
 
+    def test_was_seit_dem_kontostand_ueblich_war_kommt_nicht_noch(self):
+        # Kontostand vom 2., heute der 7.: Der Eingang vom 5. ist wohl längst da, steht nur noch nicht im Kontostand. Er zählt mit, heißt aber anders.
+        m = assistent._monatsende({"monatsende": ME}, dt.date(2026, 12, 7))
+        self.assertEqual([g["text"] for g in m["gruppen"]], ["Girokonto", "Kreditkarte", "Geht noch weg (3)", "Eingang seit 2.12. (1)"])
+        self.assertEqual(m["zeilen"][-1]["neben"], "üblich am 5., im Kontostand vom 2.12. noch nicht enthalten")
+        self.assertEqual(m["frei"], "1.161 €")
+        spaeter = {**ME, "giro_stand": "2026-12-06"}                  # Kontostand ist jünger und der Eingang fehlt wirklich noch
+        self.assertEqual(assistent._monatsende({"monatsende": spaeter}, dt.date(2026, 12, 7))["gruppen"][-1]["text"], "Kommt noch rein (1)")
+
     def test_seite_zeigt_die_rechnung(self):
         import jinja2
         from homie.config import PAKET
         env = jinja2.Environment(loader=jinja2.FileSystemLoader(PAKET / "templates"), autoescape=True)
-        daten = {"monatsende": assistent._monatsende({"monatsende": ME}), "budget": None, "konten": [], "monate": [], "letzte": [],
+        daten = {"monatsende": assistent._monatsende({"monatsende": ME}, dt.date(2026, 12, 2)), "budget": None, "konten": [], "monate": [], "letzte": [],
                  "offen": [{"wer": "Haushalt", "betrag": "760 €", "tag": 27}], "abos": [], "geteilt": None, "vorschlaege": [], "hinweis": ""}
         html = env.get_template("finanzen.html").render(daten=daten, fehler="", meldung="", csrf="x", version="t", pfad="/m/finanzen", menue=[],
                                                         eigene_seiten=[])
@@ -139,3 +148,21 @@ class KartenAbrechnung(unittest.TestCase):
         self.assertNotIn("190,90", str(z))      # Vormonats-Käufe, die erst nächsten Monat abgehen, zählen hier nicht
         bezahlt = {**ME, "karte_abrechnung": {"jetzt": 0.0, "tag": 8, "monat": 21.5, "naechster": 0.0, "bezahlt": True}}
         self.assertEqual([x["text"] for x in assistent._monatsende({"monatsende": bezahlt})["zeilen"]][1:2], ["Kreditkarte, Käufe diesen Monat"])
+
+
+class EingesprocheneTermine(unittest.TestCase):
+    def guide(self, **d):
+        from homie import guide
+        e = {"id": 12, "typ": "termin", "tag": "2026-12-01", "text": "Friseur", "daten": {"datum": "2026-12-09", "uhrzeit": "11:00"}}
+        return guide.erstellen({"eintraege": [e], "kalender": {"termine": []}, **d}, dt.datetime(2026, 12, 7, 9, 0, tzinfo=zone()))
+
+    def test_frage_bis_er_im_kalender_steht_oder_abgehakt_ist(self):
+        g = self.guide()
+        self.assertEqual(g["termin_fragen"], [{"id": "12", "titel": "Friseur", "datum": "2026-12-09", "uhrzeit": "11:00"}])
+        self.assertEqual((g["entscheidungen"], g["wichtig"], [a["art"] for a in g["agenda"]]), (1, [], ["vorschlag"]))
+        # abgehakt: keine Frage mehr, steht aber weiter unter „Als Nächstes“
+        g = self.guide(termine_erledigt=["12"])
+        self.assertEqual((g["termin_fragen"], [(a["titel"], a["zusatz"]) for a in g["agenda"]]), ([], [("Friseur", "")]))
+        # im Kalender: nur der Kalendereintrag bleibt
+        g = self.guide(kalender={"termine": [{"titel": "Termin beim Friseur", "beginn": "2026-12-09T11:00:00+01:00"}]})
+        self.assertEqual((g["termin_fragen"], [a["art"] for a in g["agenda"]]), ([], ["termin"]))

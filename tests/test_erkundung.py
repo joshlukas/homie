@@ -439,6 +439,11 @@ class Erkunden(unittest.IsolatedAsyncioTestCase):
         # Rückfrage zu einem auffälligen Betrag: die Nummer geht als Zahl weiter
         r = await self.c.post("/api/tag/entscheid/betrag", json={"id": "4", "annehmen": True}, headers={"X-Homie-CSRF": self.csrf})
         self.assertEqual((await r.json(), ENTSCHIEDEN[-1]), ({"ok": True}, ("betrag", {"id": 4, "annehmen": True})))
+        # eingesprochenen Termin abhaken: merkt sich Homie selbst, nur die Nummer
+        self.assertEqual((await self.c.post("/api/tag/entscheid/termin", json={"id": "12"})).status, 403)
+        self.assertEqual((await self.c.post("/api/tag/entscheid/termin", json={"id": "x'"}, headers={"X-Homie-CSRF": self.csrf})).status, 400)
+        self.assertEqual(await (await self.c.post("/api/tag/entscheid/termin", json={"id": "12", "annehmen": True}, headers={"X-Homie-CSRF": self.csrf})).json(), {"ok": True})
+        self.assertEqual((await (await self.c.get("/api/tag")).json())["termine_erledigt"], ["12"])
         # ein Dienst fällt aus → die Seite bekommt den Rest und eine Meldung statt eines Absturzes
         self.app[K_ABLAGE].setzen(module.schluesselname(ha, "token"), "abgelaufen")
         meintag._merker.clear()

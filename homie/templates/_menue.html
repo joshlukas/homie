@@ -12,13 +12,13 @@
 {%- macro bild(inhalt) %}<svg viewBox="0 0 24 24" aria-hidden="true">{{ inhalt | safe }}</svg>{% endmacro -%}
 <nav class="menue" aria-label="Hauptmenü"><a class="marke" href="/"><i></i><span>Homie</span></a><div class="tabs">
 {%- for m in haupt %}<a class="{{ m.id }}" href="{{ m.pfad }}"{{ hier(m.pfad) }}>{{ bild(symbole.get(m.id, '<circle cx="12" cy="12" r="7"/>')) }}<span>{{ m.titel }}</span></a>{% endfor %}
-<details class="weitere"><summary>{{ bild('<path d="M5 7h14M5 12h14M5 17h14"/>') }}<span>Mehr</span></summary><div class="blatt">
+<details class="weitere"><summary>{{ bild('<path d="M5 7h14M5 12h14M5 17h14"/>') }}<span>Mehr</span></summary><div class="menueblatt">
 {%- for m in weitere %}<a href="{{ m.pfad }}"{{ hier(m.pfad) }}>{{ m.titel }}</a>{% endfor %}
 {%- if gesehen_da %}<a href="/m/gesehen"{{ hier("/m/gesehen") }}>Gesehen</a>{% endif %}
 {%- for s in eigene_seiten %}<a href="/s/{{ s.id }}">{{ s.titel }}</a>{% endfor %}
 <form method="post" action="/logout" class="abmelden"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit">Abmelden</button></form></div></details></div>
 {%- if "aufnahme" in aktiv %}
-<details class="plus"><summary aria-label="Neu: sprechen, tippen, Foto oder Frage">{{ bild('<path d="M12 5v14M5 12h14"/>') }}<span>Neu</span></summary><div class="blatt">
+<details class="plus"><summary aria-label="Neu: sprechen, tippen, Foto oder Frage">{{ bild('<path d="M12 5v14M5 12h14"/>') }}<span>Neu</span></summary><div class="menueblatt">
 <a href="/m/aufnahme?start=1">Sprechen</a>{% if "gedaechtnis" in aktiv %}<a href="/m/gedaechtnis#notiz">Notiz tippen</a>{% endif %}
 <button type="button" data-waehlen="foto">Foto aufnehmen</button><button type="button" data-waehlen="datei">Datei oder Kontoauszug</button>
 {% if "gedaechtnis" in aktiv %}<a href="/m/gedaechtnis#frage">Gedächtnis fragen</a>{% endif %}

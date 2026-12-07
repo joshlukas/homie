@@ -73,7 +73,7 @@ function gesehen(d) {
 function training(d) {
   const g = d.gesundheit || {};
   window.__tr = {alle: g.training_alle || g.training || [], ab: g.daten_ab, stand: g.export_stand, monat: null};
-  ziel.innerHTML = window.__tr.alle.length ? `<article class="card wide trkarte" style="--c:var(--good)"><div id="trkal"></div></article>` : `<p class="empty">Noch keine Trainings.</p>`;
+  ziel.innerHTML = window.__tr.alle.length ? `<div id="trkal"></div>` : `<p class="empty">Noch keine Trainings.</p>`;
   trainingZeichnen();
 }
 
@@ -94,67 +94,52 @@ document.querySelectorAll(".seg button").forEach((b) => b.addEventListener("clic
   laden();
 }));
 
-// Trainingskalender: ein Monat als Raster, darüber die Zahlen fürs Jahr, darunter das Jahr in zwölf Säulen
+// Trainingskalender: eine Zeile mit Zahlen, der Monat als Raster, das Jahr als zwölf Säulen. Ein Tipp auf einen Tag nennt das Training.
 function trainingZeichnen() {
   const el = document.getElementById("trkal"), T = window.__tr;
   if (!el || !T) return;
-  const nf = (v, n = 0) => Number(v).toLocaleString("de-DE", {minimumFractionDigits: n, maximumFractionDigits: n});
-  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  const heute = new Date(), hIso = iso(heute), jahr = heute.getFullYear();
+  const iso = (d) => d.toLocaleDateString("sv-SE"), heute = new Date(), hIso = iso(heute), jahr = heute.getFullYear();
   if (!T.monat) T.monat = hIso.slice(0, 7);
-  const [mj, mm] = T.monat.split("-").map(Number);
-  const jeTag = {};
+  const [mj, mm] = T.monat.split("-").map(Number), jeTag = {};
   T.alle.forEach((x) => (jeTag[x.tag] = jeTag[x.tag] || []).push(x));
-  const imJahr = T.alle.filter((x) => x.tag.startsWith(jahr + "-")), imMonat = T.alle.filter((x) => x.tag.startsWith(T.monat));
-  const minJahr = imJahr.reduce((a, x) => a + (x.dauer_min || 0), 0);
-  const letzter = T.alle.length ? T.alle.reduce((a, x) => x.tag > a ? x.tag : a, "") : null;
-  const seit = letzter ? Math.round((new Date(hIso) - new Date(letzter)) / 864e5) : null;
+  const anzahl = (anfang) => T.alle.filter((x) => x.tag.startsWith(anfang)).length;
   const mo = new Date(heute); mo.setDate(heute.getDate() - ((heute.getDay() + 6) % 7));
   const woche = T.alle.filter((x) => x.tag >= iso(mo)).length;
-  const mName = new Date(mj, mm - 1, 1).toLocaleDateString("de-DE", {month: "long", year: "numeric"});
-  const abHinweis = T.ab && T.ab.startsWith(jahr + "-") && T.ab > jahr + "-01-07" ? `Daten liegen erst ab ${fmtDay(T.ab)} vor` : "bis heute";
-  // Raster: Wochen von Montag bis Sonntag, rechts die Summe der Woche gegen das Ziel von drei
+  if (!T.tag || !T.tag.startsWith(T.monat)) T.tag = Object.keys(jeTag).filter((k) => k.startsWith(T.monat)).sort().pop() || null;
   const erster = new Date(mj, mm - 1, 1), start = new Date(erster); start.setDate(1 - ((erster.getDay() + 6) % 7));
   let zellen = "";
-  for (let w = 0; w < 6; w++) {
+  for (let w = 0; w < 6; w++) {      // Wochen von Montag bis Sonntag, rechts die Zahl der Trainings (Ziel: drei)
     const tage = [...Array(7)].map((_, i) => { const d = new Date(start); d.setDate(start.getDate() + w * 7 + i); return d; });
     if (w && tage[0].getMonth() !== mm - 1) break;
     let n = 0;
     zellen += tage.map((d) => {
-      const k = iso(d), tr = jeTag[k], innen = d.getMonth() === mm - 1;
+      const k = iso(d), tr = jeTag[k], kl = `trtag${d.getMonth() === mm - 1 ? "" : " aussen"}${tr ? " hat" : ""}${k === hIso ? " heute" : ""}${k > hIso ? " zukunft" : ""}`;
       if (tr) n += tr.length;
-      const min = tr ? tr.reduce((a, x) => a + (x.dauer_min || 0), 0) : 0;
-      return `<div class="trtag${innen ? "" : " aussen"}${tr ? " hat" : ""}${k === hIso ? " heute" : ""}${k > hIso ? " zukunft" : ""}"${tr ? ` title="${esc(tr.map((x) => x.art + (x.titel ? " · " + x.titel : "") + (x.dauer_min ? " · " + x.dauer_min + " min" : "")).join("\n"))}"` : ""}><b>${d.getDate()}</b>${tr ? `<small>${min ? min + " min" : "✓"}</small>` : ""}</div>`;
-    }).join("") + `<div class="trwoche${n >= 3 ? " voll" : n ? " teil" : ""}">${tage[0] > heute ? "" : n + "×"}</div>`;
+      return tr && d.getMonth() === mm - 1 ? `<button type="button" class="${kl}" data-trt="${k}" aria-pressed="${k === T.tag}" aria-label="${d.getDate()}., Training">${d.getDate()}</button>` : `<div class="${kl}">${d.getDate()}</div>`;
+    }).join("") + `<div class="trwoche${n >= 3 ? " voll" : ""}">${tage[0] > heute ? "" : n + "/3"}</div>`;
   }
-  const monate = [...Array(12)].map((_, i) => { const k = `${mj}-${String(i + 1).padStart(2, "0")}`; return {k, n: T.alle.filter((x) => x.tag.startsWith(k)).length, name: new Date(mj, i, 1).toLocaleDateString("de-DE", {month: "short"}).replace(".", "")}; });
-  const maxM = Math.max(1, ...monate.map((m) => m.n));
-  const jahre = [...new Set(T.alle.map((x) => x.tag.slice(0, 4)).concat(String(jahr)))].sort();
+  const monate = [...Array(12)].map((_, i) => { const k = `${mj}-${String(i + 1).padStart(2, "0")}`; return {k, n: anzahl(k), name: new Date(mj, i, 1).toLocaleDateString("de-DE", {month: "short"}).replace(".", "")}; });
+  const maxM = Math.max(1, ...monate.map((m) => m.n)), jahre = [...new Set(T.alle.map((x) => x.tag.slice(0, 4)).concat(String(jahr)))].sort();
+  const text = (jeTag[T.tag] || []).map((x) => `${esc(x.art || "Training")}${x.titel && x.titel !== x.art ? " · " + esc(x.titel) : ""}${x.dauer_min ? " · " + esc(x.dauer_min) + " min" : ""}`).join("<br>");
   el.innerHTML = `
-    <div class="trzahlen">
-      <div class="gross"><b>${imJahr.length}</b><span>Trainings in ${jahr}<small>${abHinweis}</small></span></div>
-      <div><b>${T.alle.filter((x) => x.tag.startsWith(hIso.slice(0, 7))).length}</b><span>diesen Monat</span></div>
-      <div><b>${woche} von 3</b><span>diese Woche</span></div>
-      <div><b>${nf(minJahr / 60, 0)} h</b><span>Trainingszeit ${jahr}</span></div>
-      <div><b>${seit == null ? "–" : seit === 0 ? "heute" : seit === 1 ? "gestern" : "vor " + seit + " Tagen"}</b><span>letztes Training</span></div>
-    </div>
+    <p class="trzahlen"><b>${woche} von 3</b> diese Woche · <b>${anzahl(hIso.slice(0, 7))}</b> diesen Monat · <b>${anzahl(jahr + "-")}</b> in ${jahr}</p>
     <div class="trflex">
-      <div class="trmonat">
-        <div class="trkopf"><button data-trm="-1" aria-label="Monat zurück">‹</button><strong>${mName}<small>${imMonat.length} ${imMonat.length === 1 ? "Training" : "Trainings"}</small></strong><button data-trm="1" aria-label="Monat vor"${T.monat >= hIso.slice(0, 7) ? " disabled" : ""}>›</button></div>
-        <div class="trraster"><span>Mo</span><span>Di</span><span>Mi</span><span>Do</span><span>Fr</span><span>Sa</span><span>So</span><span title="Trainings in der Woche, Ziel sind drei">Wo.</span>${zellen}</div>
-        <p class="trleg"><span><i class="hat"></i>Training</span><span><i class="heute"></i>heute</span><span><i class="voll"></i>Wochenziel 3 erreicht</span></p>
+      <div>
+        <div class="trkopf"><button data-trm="-1" aria-label="Monat zurück">‹</button><strong>${erster.toLocaleDateString("de-DE", {month: "long", year: "numeric"})}</strong><button data-trm="1" aria-label="Monat vor"${T.monat >= hIso.slice(0, 7) ? " disabled" : ""}>›</button></div>
+        <div class="trraster"><span>Mo</span><span>Di</span><span>Mi</span><span>Do</span><span>Fr</span><span>Sa</span><span>So</span><span></span>${zellen}</div>
+        <p class="trtext">${text ? `<b>${fmtDay(T.tag)}</b> ${text}` : "Kein Training in diesem Monat."}</p>
       </div>
-      <div class="trjahr">
-        <div class="trjkopf">${jahre.map((j) => `<button data-trj="${j}"${Number(j) === mj ? ' aria-pressed="true"' : ""}>${j}</button>`).join("")}<span>Trainings je Monat</span></div>
-        <div class="trsaeulen">${monate.map((m) => `<button data-trk="${m.k}" class="${m.k === T.monat ? "an" : ""}${m.k > hIso.slice(0, 7) ? " zukunft" : ""}" aria-label="${m.name}: ${m.n} Trainings"><em>${m.n || ""}</em><i style="height:${Math.round(m.n / maxM * 100)}%"></i><span>${m.name}</span></button>`).join("")}</div>
-        <ul class="trliste">${imMonat.slice().sort((a, b) => b.beginn.localeCompare(a.beginn)).map((x) => `<li><b>${new Date(x.tag).toLocaleDateString("de-DE", {weekday: "short", day: "numeric", month: "numeric"})}</b><span>${esc(x.art)}${x.titel ? " · " + esc(x.titel) : ""}</span><span class="tag">${x.dauer_min ? x.dauer_min + " min" : "ohne Dauer"}</span></li>`).join("") || '<li class="leer">Kein Training in diesem Monat.</li>'}</ul>
+      <div>
+        <div class="trjahre">${jahre.map((j) => `<button type="button" data-trj="${j}" aria-pressed="${Number(j) === mj}">${j}</button>`).join("")}</div>
+        <div class="trsaeulen">${monate.map((m) => `<button type="button" data-trk="${m.k}" class="${m.k === T.monat ? "an" : ""}"${m.k > hIso.slice(0, 7) ? " disabled" : ""} aria-label="${m.name}: ${m.n} Trainings"><em>${m.n || ""}</em><i style="height:${Math.round(m.n / maxM * 100)}%"></i><span>${m.name}</span></button>`).join("")}</div>
       </div>
     </div>`;
 }
 document.addEventListener("click", (ev) => {
-  const b = ev.target.closest("[data-trm],[data-trk],[data-trj]"), T = window.__tr;
+  const b = ev.target.closest("[data-trm],[data-trk],[data-trj],[data-trt]"), T = window.__tr;
   if (!b || !T) return;
-  if (b.dataset.trk) T.monat = b.dataset.trk;
+  if (b.dataset.trt) T.tag = b.dataset.trt;
+  else if (b.dataset.trk) T.monat = b.dataset.trk;
   else if (b.dataset.trj) T.monat = b.dataset.trj + "-" + (Number(b.dataset.trj) === new Date().getFullYear() ? String(new Date().getMonth() + 1).padStart(2, "0") : "12");
   else { const [j, m] = T.monat.split("-").map(Number), d = new Date(j, m - 1 + Number(b.dataset.trm), 1); T.monat = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; }
   trainingZeichnen();

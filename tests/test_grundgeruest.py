@@ -95,6 +95,9 @@ class Web(unittest.IsolatedAsyncioTestCase):
         self.assertLess(text.index("/static/homie.css"), text.index("/static/menue.css"))
         self.assertEqual((await self.c.get("/static/menue.css")).status, 200)
         self.assertNotIn(".menue", await (await self.c.get("/static/homie.css")).text())
+        # das aufgeklappte Menü heißt auf jeder Seite anders als alles, was die Seite selbst gestaltet
+        for datei in ("homie", "mein-tag", "dokumente", "aufnahme", "gedaechtnis"):
+            self.assertNotIn("menueblatt", await (await self.c.get(f"/static/{datei}.css")).text())
         # Schriften liefert Homie selbst aus – keine Anfrage ins Internet
         self.assertIn('href="/static/schrift/schrift.css?v=', text)
         r = await self.c.get("/static/schrift/schrift.css")

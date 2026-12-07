@@ -60,17 +60,16 @@ function render(d) {
     if (auf) auf.addEventListener("toggle", () => { agendaOffen = auf.open; });
   });
 
-  teil("Training", () => {
-    const t = G.ampeln.find((a) => a.bereich === "Training"), z = $("#training");
-    z.hidden = !t;
-    if (t) z.innerHTML = `<span>Training</span><span class="${esc(t.ton)}">${esc(t.wert)} ${esc(t.text)}</span>`;
+  teil("Training und Schritte", () => {
+    const zeile = (name, weg, text) => { const t = G.ampeln.find((a) => a.bereich === name); return t ? `<a class="zeile" href="${weg}"><span>${name}</span><span class="${esc(t.ton)}">${esc(text(t))}</span></a>` : ""; };
+    $("#koerper").innerHTML = zeile("Training", "/m/gesundheit/training", (t) => `${t.wert} ${t.text}`) + zeile("Schritte", "/m/gesundheit", (t) => `${t.wert} ${t.text}`);
   });
 
-  teil("Entscheidungen", () => { fragen = sammeln(d).filter((f) => !erledigt.has(f.art + f.id)); frageZeigen(); });
+  teil("Entscheidungen", () => { fragen = sammeln(d, G).filter((f) => !erledigt.has(f.art + f.id)); frageZeigen(); });
 }
 
 // Alles, was auf ein Ja oder Nein wartet, als eine Liste. Gezeigt wird immer nur eine Frage.
-function sammeln(d) {
+function sammeln(d, G) {
   const aus = [], F = d.finanzen || {}, g = d.gesundheit || {}, P = d.profil || {};
   // Betrag einer Sprachnotiz passt nicht zum bisherigen Preis: vermutlich verhört, also nachfragen statt buchen.
   for (const f of (d.cospend && d.cospend.betrag_fragen) || [])
@@ -79,6 +78,13 @@ function sammeln(d) {
     aus.push({art: "finanzen", id: u.id, titel: `${u.name} ${eur(u.betrag)} teilen?`, neben: `Kartenkauf vom ${kurzTag(u.tag)}`, ja: "Teilen", nein: "Nicht teilen"});
   for (const v of g.training_vorschlaege || [])
     aus.push({art: "training", id: v.id, titel: "War das ein Training?", neben: `${kurzTag(v.tag)}, ${v.von} bis ${v.bis} Uhr, etwa ${v.dauer_min} Minuten`, ja: "Ja, eintragen", nein: "Nein"});
+  // Eingesprochener Termin, der nicht im Kalender steht. Home Assistant liest den Kalender nur; eingetragen wird er deshalb mit einem vorausgefüllten Formular.
+  for (const t of G.termin_fragen || []) {
+    const tag = t.datum.replaceAll("-", ""), bis = new Date(t.datum + "T12:00"); bis.setDate(bis.getDate() + 1);
+    const h = t.uhrzeit ? Number(t.uhrzeit.slice(0, 2)) : 0, zeit = t.uhrzeit && h < 23 ? `${tag}T${t.uhrzeit.replace(":", "")}00/${tag}T${String(h + 1).padStart(2, "0")}${t.uhrzeit.slice(3)}00` : `${tag}/${iso(bis).replaceAll("-", "")}`;
+    aus.push({art: "termin", id: t.id, titel: `${t.titel} in den Kalender?`, neben: `Eingesprochen für ${kurzTag(t.datum)}${t.uhrzeit ? " " + t.uhrzeit : ""}`, ja: "Erledigt",
+      link: "https://calendar.google.com/calendar/render?action=TEMPLATE&text=" + encodeURIComponent(t.titel) + "&dates=" + zeit});
+  }
   const was = {ergaenzen: "Ins Profil aufnehmen?", ersetzen: "Im Profil ändern?", streichen: "Aus dem Profil streichen?"};
   for (const v of P.vorschlaege || [])
     aus.push({art: "profil", id: v.id, titel: was[v.art] || was.ergaenzen, neben: `„${v.art === "streichen" ? v.alt : v.neu}“` + (v.art === "ersetzen" && v.alt ? ` statt „${v.alt}“` : ""), ja: "Ja", nein: "Nein"});
@@ -91,7 +97,7 @@ function frageZeigen() {
   k.hidden = !f;
   if (!f) { k.innerHTML = ""; return; }
   k.innerHTML = `<p><b>${esc(f.titel)}</b><small>${esc(f.neben)}</small></p>
-    <div class="knoepfe"><button type="button" data-ja="1">${esc(f.ja)}</button><button type="button" data-ja="0">${esc(f.nein)}</button>${fragen.length > 1 ? `<button type="button" class="spaeter" data-spaeter>Später</button><span>${stelle + 1} von ${fragen.length}</span>` : ""}</div>`;
+    <div class="knoepfe">${f.link ? `<a href="${esc(f.link)}" target="_blank" rel="noopener noreferrer">Google Kalender</a>` : ""}<button type="button" data-ja="1"${f.link ? ' class="zweit"' : ""}>${esc(f.ja)}</button>${f.nein ? `<button type="button" data-ja="0">${esc(f.nein)}</button>` : ""}${fragen.length > 1 ? `<button type="button" class="spaeter" data-spaeter>Später</button><span>${stelle + 1} von ${fragen.length}</span>` : ""}</div>`;
 }
 $("#entscheiden").addEventListener("click", async (ev) => {
   const b = ev.target.closest("button"), f = fragen[stelle];

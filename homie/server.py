@@ -566,6 +566,7 @@ async def api_tag(request: web.Request) -> web.Response:
     # auch wenn die Seite unten nur einen kürzeren Rückblick zeigt.
     daten = await meintag.schnappschuss(
         _zugang(app, "assistent", ("token",)), _zugang(app, "homeassistant", ("token",)), max(tage, 30), _ich(app), app[K_EINST].yamtrack)
+    daten = {**daten, "termine_erledigt": [z["name"].split(":", 1)[1] for z in app[K_DB].alle("SELECT name FROM merk WHERE name LIKE 'termin:%'")]}
     bild, tag = await _bild_heute(app)
     return web.json_response({**daten, "tage": tage, "guide": guide.erstellen(daten, dt.datetime.now(zone())), "bild": bildtag.marke(bild, tag) if bild else ""},
                              dumps=lambda o: json.dumps(o, ensure_ascii=False))
@@ -583,6 +584,18 @@ async def api_bild(request: web.Request) -> web.StreamResponse:
         raise web.HTTPNotFound()
     return web.FileResponse(bild, headers={"Content-Type": bildtag.ARTEN[bild.suffix.lower()], "Cache-Control": "private, max-age=86400",
                                            "Content-Disposition": "inline"})
+
+
+async def api_termin_erledigt(request: web.Request) -> web.Response:
+    """Ein eingesprochener Termin ist eingetragen oder braucht keinen Kalendereintrag: nicht mehr danach fragen. Gemerkt wird nur seine Nummer."""
+    try:
+        kennung = str((await request.json())["id"])
+    except (ValueError, KeyError, TypeError):
+        kennung = ""
+    if not re.fullmatch(r"[0-9]{1,12}", kennung):
+        return web.json_response({"ok": False, "fehler": "Ungültige Anfrage."}, status=400)
+    request.app[K_DB].ausfuehren("INSERT OR REPLACE INTO merk (name, wert) VALUES (?, ?)", (f"termin:{kennung}", str(int(time.time()))))
+    return web.json_response({"ok": True})
 
 
 async def api_tag_entscheid(request: web.Request) -> web.Response:
@@ -1159,6 +1172,7 @@ def app_bauen(einst: Einstellungen, erkundung_ziele: list[str] | None = None, er
         web.get("/api/dokumente", api_dokumente),
         web.get("/api/dokumente/suche", api_dokumente_suche),
         web.get("/m/dokumente/pdf/{nr:\\d+}", dokument_datei),
+        web.post("/api/tag/entscheid/termin", api_termin_erledigt),
         web.post("/api/tag/entscheid/{art:finanzen|training|profil|betrag}", api_tag_entscheid),
         web.get("/api/netzplan", api_netzplan),
         web.post("/erkundung/start", erkundung_start),

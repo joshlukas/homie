@@ -396,70 +396,42 @@ details.mehr .card{ -webkit-backdrop-filter: none; backdrop-filter: none; }
 .fuss { background: rgba(255, 255, 255, 0.07); border-color: var(--glas-kante); }
 .pfeile button { background: rgba(40, 44, 84, 0.7); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
 
-/* ---------- Trainingskalender ---------- */
-.trzahlen { display: grid; grid-template-columns: 1.5fr repeat(4, 1fr); gap: 12px; margin: 6px 0 20px; }
-.trzahlen > div { border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 14px; padding: 14px 16px; background: var(--surface-strong); min-width: 0; }
-.trzahlen b { display: block; font: 600 24px/1.15 var(--display); font-variant-numeric: tabular-nums; }
-.trzahlen span { display: block; margin-top: 4px; font-size: 13px; color: var(--muted); }
-.trzahlen small { display: block; font-size: 12px; color: var(--faint); }
-.trzahlen .gross { display: flex; align-items: center; gap: 16px; background: linear-gradient(135deg, rgba(47, 212, 196, 0.2), rgba(61, 220, 151, 0.07)); border-color: rgba(61, 220, 151, 0.32); }
-.trzahlen .gross b { font-size: 52px; line-height: 1; background: linear-gradient(135deg, #2fd4c4, #3ddc97); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.trzahlen .gross span { margin: 0; font-size: 15px; font-weight: 600; color: var(--text); }
-.trzahlen .gross small { font-weight: 400; margin-top: 2px; }
-.trflex { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 26px; align-items: start; }
-.trkopf { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
-.trkopf strong { font: 600 19px var(--display); text-align: center; text-transform: capitalize; }
-.trkopf strong small { display: block; font: 400 13px var(--body); color: var(--muted); text-transform: none; }
-.trkopf button, .trjkopf button { border: 1px solid var(--glas-kante); background: rgba(255, 255, 255, 0.07); color: var(--text); border-radius: 999px; cursor: pointer; font: 600 14px var(--body); }
-.trkopf button { width: 42px; height: 42px; font-size: 22px; line-height: 1; }
+/* ---------- Trainingskalender: eine Zeile mit Zahlen, der Monat, das Jahr ---------- */
+.trzahlen { margin: 0 0 18px; color: var(--muted); font-size: 15px; }
+.trzahlen b { color: var(--text); font-weight: 650; }
+.trflex { display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: 20px 56px; align-items: start; }
+.trkopf { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.trkopf strong { font: 600 17px var(--display); }
+.trkopf button { width: 38px; height: 38px; border: 0; border-radius: 50%; background: none; color: var(--text); font-size: 22px; line-height: 1; cursor: pointer; }
 .trkopf button:disabled { opacity: 0.25; cursor: default; }
-.trkopf button:not(:disabled):hover, .trjkopf button:hover { background: rgba(255, 255, 255, 0.14); }
-.trraster { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)) 46px; gap: 6px; }
-.trraster > span { text-align: center; font-size: 12px; font-weight: 600; color: var(--faint); padding-bottom: 2px; }
-.trtag { aspect-ratio: 1.25; min-height: 46px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.05); color: var(--muted); }
-.trtag b { font: 600 15px var(--display); font-variant-numeric: tabular-nums; }
-.trtag small { font-size: 11px; line-height: 1; font-weight: 600; }
-.trtag.aussen { opacity: 0.28; }
-.trtag.zukunft { background: transparent; border-style: dashed; color: var(--faint); }
-.trtag.hat { background: linear-gradient(135deg, #2fd4c4, #3ddc97); border-color: transparent; color: #06241c; box-shadow: 0 10px 22px -10px rgba(61, 220, 151, 0.85), 0 1px 0 rgba(255, 255, 255, 0.35) inset; }
-.trtag.hat b { font-weight: 700; font-size: 16px; }
-.trtag.heute { outline: 2px solid #fff; outline-offset: 2px; }
-.trwoche { display: flex; align-items: center; justify-content: center; font: 600 13px var(--display); color: var(--faint); border-radius: 12px; }
-.trwoche.teil { color: var(--warn); background: rgba(255, 196, 107, 0.10); }
-.trwoche.voll { color: #06241c; background: var(--good); }
-.trleg { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; margin: 12px 0 0; font-size: 12.5px; color: var(--muted); }
-.trleg i { display: inline-block; width: 13px; height: 13px; border-radius: 4px; margin-right: -10px; }
-.trleg i.hat { background: linear-gradient(135deg, #2fd4c4, #3ddc97); } .trleg i.heute { border: 2px solid #fff; } .trleg i.voll { background: var(--good); border-radius: 50%; }
-.trjkopf { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
-.trjkopf button { padding: 6px 14px; font-size: 13px; }
-.trjkopf button[aria-pressed="true"] { background: var(--g-violet); border-color: transparent; }
-.trjkopf span { margin-left: auto; font-size: 13px; color: var(--muted); }
-.trsaeulen { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; height: 150px; }
-.trsaeulen button { display: grid; grid-template-rows: 18px 1fr 20px; justify-items: center; align-items: end; gap: 3px; padding: 4px 0 2px; border: 0; background: none; color: var(--muted); cursor: pointer; border-radius: 10px; font: inherit; min-width: 0; }
-.trsaeulen button:hover, .trsaeulen button.an { background: rgba(255, 255, 255, 0.07); }
-.trsaeulen em { font: 600 12.5px var(--display); font-style: normal; color: var(--text); }
-.trsaeulen i { display: block; width: 62%; min-height: 3px; border-radius: 6px 6px 3px 3px; background: linear-gradient(180deg, rgba(61, 220, 151, 0.55), rgba(47, 212, 196, 0.25)); }
-.trsaeulen button.an i { background: linear-gradient(180deg, #3ddc97, #2fd4c4); box-shadow: 0 0 16px -2px rgba(61, 220, 151, 0.7); }
-.trsaeulen button.an span { color: var(--text); font-weight: 700; }
-.trsaeulen button.zukunft { opacity: 0.4; }
-.trsaeulen span { font-size: 11.5px; }
-.trliste { margin-top: 14px; max-height: 232px; overflow-y: auto; scrollbar-width: thin; }
-.trliste li { display: flex; align-items: center; gap: 10px; padding: 9px 0; font-size: 14px; }
-.trliste li b { flex: none; width: 82px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.trliste li span:not(.tag) { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.trliste li .tag { margin: 0; flex: none; }
-.trliste .leer { color: var(--faint); }
-@media (max-width: 900px) { .trflex { grid-template-columns: 1fr; } .trzahlen { grid-template-columns: repeat(2, 1fr); } .trzahlen .gross { grid-column: 1 / -1; } }
-@media (max-width: 460px) { .trraster { grid-template-columns: repeat(7, minmax(0, 1fr)) 30px; gap: 4px; } .trtag { aspect-ratio: 1; min-height: 0; border-radius: 9px; } .trtag b, .trtag.hat b { font-size: 13.5px; } .trtag small { font-size: 9px; } .trwoche { font-size: 11.5px; } .trzahlen b { font-size: 20px; } .trzahlen .gross b { font-size: 44px; } .trsaeulen span { font-size: 9.5px; } }
-.trzahlen b { font-size: 21px; white-space: nowrap; }
-.trzahlen .gross span { font: 600 15px/1.3 var(--body); letter-spacing: normal; min-width: 0; }
-.trzahlen .gross small { font: 400 12.5px/1.35 var(--body); letter-spacing: normal; }
-.trzahlen .gross b { flex: none; }
-.trmonat, .trjahr { min-width: 0; }
-@media (max-width: 900px) { .trflex { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 460px) { .trzahlen > div { padding: 12px 13px; } .trzahlen b { font-size: 18px; } .trkopf strong { font-size: 17px; } }
-.trleg span { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
-.trleg i { margin-right: 0; flex: none; }
+.trkopf button:not(:disabled):hover { background: rgba(255, 255, 255, 0.08); }
+.trraster { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)) 34px; gap: 4px; justify-items: center; align-items: center; }
+.trraster > span { font-size: 12px; color: var(--faint); }
+.trtag { width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: none; color: var(--muted); font: 500 14px var(--body); font-variant-numeric: tabular-nums; }
+.trtag.aussen { opacity: 0.35; }
+.trtag.zukunft { color: var(--faint); }
+.trtag.hat { background: #6a5cff; color: #fff; font-weight: 650; cursor: pointer; }
+.trtag.heute { box-shadow: 0 0 0 2px var(--text) inset; }
+.trtag[aria-pressed="true"] { box-shadow: 0 0 0 2px #fff; }
+.trwoche { font-size: 13px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.trwoche.voll { color: #b9b0ff; font-weight: 700; }
+.trtext { margin: 12px 0 0; min-height: 22px; font-size: 14.5px; color: var(--muted); }
+.trtext b { color: var(--text); font-weight: 600; }
+.trjahre { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px -10px; }
+.trjahre button { padding: 6px 10px; border: 0; background: none; color: var(--muted); font: 600 14px var(--body); cursor: pointer; }
+.trjahre button[aria-pressed="true"] { color: #b9b0ff; }
+.trsaeulen { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; height: 170px; }
+.trsaeulen button { display: grid; grid-template-rows: 18px 1fr 20px; justify-items: center; align-items: end; gap: 3px; padding: 0; border: 0; background: none; color: var(--faint); font: 500 11.5px var(--body); cursor: pointer; min-width: 0; }
+.trsaeulen em { font-style: normal; color: var(--muted); }
+.trsaeulen i { display: block; width: 58%; min-height: 2px; border-radius: 5px 5px 2px 2px; background: rgba(106, 92, 255, 0.4); }
+.trsaeulen button.an i { background: #6a5cff; }
+.trsaeulen button.an, .trsaeulen button.an em { color: var(--text); font-weight: 650; }
+@media (max-width: 860px) { .trflex { grid-template-columns: minmax(0, 1fr); } .trsaeulen { height: 130px; } }
+
+/* Seitenkopf wie auf den übrigen Seiten (homie.css) */
+main.seite { max-width: 1048px; padding-top: 22px; }
+.seite .kopf { margin: 6px 0 18px; }
+.seite .kopf h1 { font-size: clamp(26px, 5vw, 34px); font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; }
 
 /* Homie: Abmelden im Menü */
 .menue .abmelden { margin: 0 0 0 auto; flex: none; }
@@ -498,10 +470,7 @@ details.rest p { margin: 6px 0 0; font-size: 14px; line-height: 1.5; white-space
 .gesehen .serien div{display:flex;flex-direction:column;min-width:0}
 
 /* ---------- Schmale Bildschirme: nichts abschneiden, was sich umbrechen lässt ---------- */
-.trjkopf { flex-wrap: wrap; }
 @media (max-width: 560px) {
-  .trliste li { align-items: baseline; }
-  .trliste li span:not(.tag) { white-space: normal; overflow: visible; }
   .gesehen .kacheln { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .gesehen .kacheln.klein { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
@@ -530,8 +499,8 @@ main.heute { max-width: 980px; display: grid; grid-template-columns: minmax(0, 1
 .frage { margin-top: 18px; padding: 14px 16px; border-radius: 16px; background: rgba(139, 124, 255, 0.16); }
 .frage p { margin: 0; } .frage b { display: block; font-weight: 650; font-size: 16px; } .frage small { display: block; margin-top: 2px; color: var(--muted); font-size: 13.5px; overflow-wrap: anywhere; }
 .frage .knoepfe { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
-.frage .knoepfe button { min-height: 40px; padding: 8px 15px; border-radius: 999px; border: 1px solid var(--border-strong); background: none; color: var(--text); font: 600 14px var(--body); cursor: pointer; }
-.frage .knoepfe button[data-ja="1"] { border-color: transparent; background: #6a5cff; color: #fff; }
+.frage .knoepfe :is(a, button) { display: inline-flex; align-items: center; text-decoration: none; min-height: 40px; padding: 8px 15px; border-radius: 999px; border: 1px solid var(--border-strong); background: none; color: var(--text); font: 600 14px var(--body); cursor: pointer; }
+.frage .knoepfe a, .frage .knoepfe button[data-ja="1"]:not(.zweit) { border-color: transparent; background: #6a5cff; color: #fff; }
 .frage .knoepfe button.spaeter { border-color: transparent; padding: 8px; color: var(--muted); }
 .frage .knoepfe span { margin-left: auto; color: var(--muted); font-size: 13px; }
 .zeilen { list-style: none; margin: 0; padding: 0; }
@@ -541,7 +510,7 @@ main.heute { max-width: 980px; display: grid; grid-template-columns: minmax(0, 1
 .zeilen time, .zeile span + span { flex: none; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
 .zeilen .dringend time, .zeilen .dringend small { color: var(--bad); }
 .zeile { text-decoration: none; } .zeile:hover { text-decoration: none; }
-.zeile span.gut { color: var(--good); } .zeile span.achtung { color: var(--warn); } .zeile span.kritisch { color: var(--bad); }
+.zeile span.achtung { color: var(--warn); } .zeile span.kritisch { color: var(--bad); }
 .heute details { margin: 0; border-top: 1px solid var(--border); }
 .heute details > summary { padding: 10px 0; color: var(--muted); font-size: 14px; cursor: pointer; }
 @media (max-width: 760px) {

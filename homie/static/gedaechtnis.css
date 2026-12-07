@@ -1,5 +1,5 @@
 /* Gedächtnis – Fragefeld, Antworten mit Fundstellen, getippte Notiz */
-.gedaechtnis main { max-width: 820px; }
+.gedaechtnis main > :not(.kopf) { max-width: 788px; }
 .gedaechtnis .stand { margin-top: 10px; }
 .fragefeld { padding: 18px; }
 .fragefeld label { margin-top: 0; }

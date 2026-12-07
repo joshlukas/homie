@@ -8,6 +8,7 @@ Fehlen Daten für eine Regel, schweigt sie. In den Texten markiert [[…]] die S
 from __future__ import annotations
 
 import datetime as dt
+import re
 
 WOCHENTAGE = ("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag")
 WOCHENZIEL = 3            # Trainings je Kalenderwoche
@@ -58,6 +59,7 @@ class _Guide:
         self.ruhig: list[str] = []
         self.agenda: list[dict] = []
         self.eintraege = d.get("eintraege") or []
+        self.termin_fragen: list[dict] = []      # eingesprochen, nicht im Kalender, noch nicht abgehakt
         self.kontingent: dict | None = None      # die eine Zahl oben auf „Heute“
 
     def sag(self, bereich: str, ton: str, text: str, ziel: str = "") -> None:
@@ -88,17 +90,25 @@ class _Guide:
                 if len(mit_uhr) >= 4:
                     self.sag("Heute", "achtung", f"{wort} ist dicht: [[{len(mit_uhr)} Termine]] zwischen {str(mit_uhr[0].get('beginn'))[11:16]} und {str(mit_uhr[-1].get('beginn'))[11:16]} Uhr.", "agenda")
         # eingesprochene Termine, die noch nicht im Kalender stehen
-        vor = []
+        # (im Kalender: gleicher Tag und mindestens ein gemeinsames Wort; „erledigt“ sagt der Nutzer auf „Heute“)
+        vor, erledigt = [], set(self.d.get("termine_erledigt") or [])
+        worte = lambda s: {w for w in re.findall(r"\w{3,}", (s or "").lower())}
         for e in self.typ("termin"):
             tag = _datum((e.get("daten") or {}).get("datum"))
             if tag and heute <= tag <= heute + dt.timedelta(days=30):
-                vor.append((tag, e))
+                if any(_datum(t.get("beginn")) == tag and worte(t.get("titel")) & worte(e.get("text")) for t in (kal or {}).get("termine") or []):
+                    continue
+                offen = str(e.get("id")) not in erledigt
+                if offen:
+                    vor.append((tag, e))
+                    self.termin_fragen.append({"id": str(e.get("id")), "titel": e.get("text") or "Termin", "datum": tag.isoformat(), "uhrzeit": (e["daten"].get("uhrzeit") or "")[:5]})
                 if tag <= bis:
                     self.agenda.append({"tag": tag.isoformat(), "wann": (e["daten"].get("uhrzeit") or "")[:5], "titel": e.get("text") or "", "art": "vorschlag",
-                                        "zusatz": "eingesprochen, noch nicht im Kalender"})
+                                        "zusatz": "eingesprochen, noch nicht im Kalender" if offen else ""})
         if vor:
             vor.sort(key=lambda x: x[0])
-            self.sag("Offen", "achtung", f"{len(vor)} eingesprochene{'r' if len(vor) == 1 else ''} Termin{'' if len(vor) == 1 else 'e'} "
+            self.entscheidungen += len(vor)
+            self.sag("Offen", "info", f"{len(vor)} eingesprochene{'r' if len(vor) == 1 else ''} Termin{'' if len(vor) == 1 else 'e'} "
                      f"{'steht' if len(vor) == 1 else 'stehen'} noch nicht im Kalender: [[{_liste([f'{e.get('text')} ({_tagwort(t, heute)})' for t, e in vor], 2)}]].", "agenda")
 
     def aufgaben(self) -> None:
@@ -398,7 +408,7 @@ class _Guide:
         self.agenda.sort(key=lambda a: (a["tag"] == "", a["tag"], not a.get("dringend"), a["wann"] or "99"))
         # „Heute“ zeigt nur, was Aufmerksamkeit braucht. Körper steht dort als eine Zeile, Veränderungen und Tipps sind kein Alarm.
         wichtig = [h for h in self.hinweise if h["ton"] in ("kritisch", "achtung") and h["bereich"] in ("Heute", "Geld", "Offen")]
-        return {"geld": self.kontingent, "wichtig": wichtig[:3], "datum": self.heute.isoformat(), "wochentag": WOCHENTAGE[self.heute.weekday()], "kopf": self.kopf(), "ampeln": self.ampeln,
+        return {"geld": self.kontingent, "termin_fragen": self.termin_fragen, "wichtig": wichtig[:3], "datum": self.heute.isoformat(), "wochentag": WOCHENTAGE[self.heute.weekday()], "kopf": self.kopf(), "ampeln": self.ampeln,
                 "hinweise": self.hinweise, "agenda": self.agenda, "ruhig": self.ruhig, "entscheidungen": self.entscheidungen}
 
 

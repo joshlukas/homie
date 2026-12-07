@@ -2,6 +2,9 @@
 {% block titel %}Homie – Blueprint{% endblock %}
 {% block koerper %}voll{% endblock %}
 {% block inhalt %}
-{% include "_blueprint_tabs.html" %}
+<section class="kopf">
+  <h1>Blueprint</h1>
+  {% include "_blueprint_tabs.html" %}
+</section>
 <iframe class="plan" src="/blueprint/plan/inhalt?marke={{ marke }}" title="Dein Plan" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe>
 {% endblock %}

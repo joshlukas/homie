@@ -130,7 +130,7 @@ def _kurzname(wer) -> str:
     return str(wer or "").split(" - ")[0].strip()[:40] or "Unbekannt"
 
 
-def _monatsende(prognose) -> dict | None:
+def _monatsende(prognose, heute: dt.date | None = None) -> dict | None:
     """„Frei bis Monatsende“ als Rechnung in Zeilen, die man mit der Banking-App nachprüfen kann:
     Girokonto heute − Kreditkarten-Abrechnung dieses Monats − Kartenkäufe dieses Monats − feste Posten, die noch kommen + Eingänge, die
     noch kommen = frei bis Monatsende; minus übliche Ausgaben der restlichen Tage = voraussichtlich übrig.
@@ -138,7 +138,18 @@ def _monatsende(prognose) -> dict | None:
     me = prognose.get("monatsende") if isinstance(prognose, dict) else None
     if not isinstance(me, dict) or not all(isinstance(me.get(k), (int, float)) for k in ("giro", "frei", "uebrig", "ueblich_rest")):
         return None
-    wann = lambda t: f"kommt noch, meist am {t}." if isinstance(t, int) else "kommt noch, über den Monat verteilt"
+    heute = heute or dt.datetime.now(zone()).date()
+    try:
+        stand = dt.date.fromisoformat(str(me.get("giro_stand"))[:10])
+    except ValueError:
+        stand = None
+    # Was zwischen Kontostand und heute üblich ist, ist wahrscheinlich schon gebucht – nur kennt der ältere Kontostand es noch nicht.
+    # Gerechnet wird es deshalb mit, aber es „kommt“ nicht mehr.
+    vorbei = lambda t: bool(stand and isinstance(t, int) and (stand.year, stand.month) == (heute.year, heute.month) and stand.day < t <= heute.day)
+    def wann(t) -> str:
+        if vorbei(t):
+            return f"üblich am {t}., im Kontostand vom {stand.day}.{stand.month}. noch nicht enthalten"
+        return f"kommt noch, meist am {t}." if isinstance(t, int) else "kommt noch, über den Monat verteilt"
     zeilen = [{"text": "Girokonto heute", "neben": f"Stand {_datum(me.get('giro_stand'))}", "betrag": _euro(me["giro"]), "art": "start"}]
     ka = me.get("karte_abrechnung") if isinstance(me.get("karte_abrechnung"), dict) else None
     if ka and all(isinstance(ka.get(k), (int, float)) for k in ("jetzt", "monat")):
@@ -166,11 +177,12 @@ def _monatsende(prognose) -> dict | None:
     gruppen = [{"text": "Girokonto", "neben": zeilen[0]["neben"], "betrag": _euro(me["giro"], 0), "art": "start", "posten": []}]
     if karte:
         gruppen.append({"text": "Kreditkarte", "neben": "", "betrag": "− " + _euro(karte_summe, 0), "art": "ab", "posten": karte})
+    alle_vorbei = lambda liste: all(vorbei(x.get("tag")) for x in liste if isinstance(x, dict))
     if ab:
-        gruppen.append({"text": f"Geht noch weg ({len(ab)})", "neben": "", "betrag": "− " + _euro(sum(map(abs, ab)), 0), "art": "ab",
+        gruppen.append({"text": f"Abbuchungen seit {stand.day}.{stand.month}. ({len(ab)})" if alle_vorbei(me["noch_ab"]) else f"Geht noch weg ({len(ab)})", "neben": "", "betrag": "− " + _euro(sum(map(abs, ab)), 0), "art": "ab",
                         "posten": [z for z in zeilen if z["art"] == "ab" and z not in karte]})
     if rein:
-        gruppen.append({"text": f"Kommt noch rein ({len(rein)})", "neben": "", "betrag": "+ " + _euro(sum(map(abs, rein)), 0), "art": "rein",
+        gruppen.append({"text": f"Eingang seit {stand.day}.{stand.month}. ({len(rein)})" if alle_vorbei(me["noch_rein"]) else f"Kommt noch rein ({len(rein)})", "neben": "", "betrag": "+ " + _euro(sum(map(abs, rein)), 0), "art": "rein",
                         "posten": [z for z in zeilen if z["art"] == "rein"]})
     je_tag = max(me["frei"], 0) / ((me.get("rest_tage") or 0) + 1)      # rest_tage zählt ab morgen, heute gehört dazu
     return {"zeilen": zeilen, "gruppen": gruppen, "je_tag": _euro(je_tag, 0), "frei": _euro(me["frei"], 0), "frei_minus": me["frei"] < 0,
