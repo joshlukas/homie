@@ -12,7 +12,7 @@
 
 | | |
 |---|---|
-| **Heute** – eine Bildschirmseite: was bis Monatsende noch frei ist (und wie viel pro Tag), die nächsten drei Termine, eine Entscheidung nach der anderen und der Stand beim Training. Warnungen erscheinen nur, wenn etwas Aufmerksamkeit braucht. | ![Heute](docs/bilder/mein-tag.webp) |
+| **Heute** – eine Bildschirmseite: was bis Monatsende noch frei ist (und wie viel pro Tag), die nächsten drei Termine, eine Entscheidung nach der anderen und der Stand beim Training. Dazu eine Zeile zum Server: Sie meldet nur Störungen (Dienst antwortet nicht, Maschine aus, Container abgestürzt, Speicher voll oder fehlerhaft, Sicherung fehlgeschlagen). Warnungen erscheinen nur, wenn etwas Aufmerksamkeit braucht. | ![Heute](docs/bilder/mein-tag.webp) |
 | **Trainingskalender** – jede Woche zählt von Montag bis Sonntag gegen dein Ziel; dazu Monate und Jahre im Vergleich. | ![Trainingskalender](docs/bilder/mein-tag-koerper.webp) |
 | **Neu** – der Plus-Knopf auf jeder Seite: sprechen, Notiz tippen, Foto aufnehmen, Datei oder Kontoauszug wählen, das Gedächtnis fragen. Eine Aufnahme, die nicht gleich ankommt, bleibt im Gerät und wird nachgesendet. | ![Aufnahme](docs/bilder/aufnahme.webp) |
 | **Gedächtnis** – eine Frage stellen, die Antwort kommt aus deinen Notizen, Dokumenten und dem Profil, mit Fundstellen. Beantwortet wird im Heimnetz; an eine KI außerhalb geht eine Frage nur, wenn du den Knopf dafür drückst. Unter *Notizen* steht alles Eingesprochene nach Tagen. | ![Notizen](docs/bilder/gedaechtnis.webp) |

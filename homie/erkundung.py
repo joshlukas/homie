@@ -203,7 +203,7 @@ async def docker_lesen(docker_url: str) -> tuple[str, list[dict]]:
         ports = sorted({p["PublicPort"] for p in c.get("Ports", []) if p.get("PublicPort")})
         container.append({
             "name": (c.get("Names") or ["?"])[0].lstrip("/"), "image": c.get("Image", ""),
-            "zustand": c.get("State", ""), "ports": ports,
+            "zustand": c.get("State", ""), "status": c.get("Status", ""), "ports": ports,
             "stack": (c.get("Labels") or {}).get("com.docker.compose.project", ""),
         })
     return "bereit", sorted(container, key=lambda c: c["name"])

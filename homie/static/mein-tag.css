@@ -484,6 +484,19 @@ main.heute { max-width: 980px; display: grid; grid-template-columns: minmax(0, 1
 .heute > section { display: grid; gap: 14px; }
 .heute #errors:empty, .heute [hidden] { display: none !important; }
 .tagesbild { position: relative; }
+/* Serverlage: ruhig eine schmale Zeile am Ende, bei einer Störung gleich unter dem Tagesbild */
+.heute > .server { grid-column: 1 / -1; order: 1; padding: 0; }
+.heute > .stoerung { order: 0; padding: 12px 18px; background: rgba(255, 196, 107, 0.13); }
+.heute > .stoerung.kritisch { background: rgba(255, 107, 139, 0.16); }
+.server a { color: var(--text); text-decoration: none; }
+.server:not(.stoerung) a { display: flex; align-items: center; gap: 10px; padding: 12px 18px; font-size: 14.5px; }
+.server i { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--good); }
+.server b { font-weight: 600; white-space: nowrap; } .server small { margin-left: auto; color: var(--muted); font-size: 13px; text-align: right; }
+.stoerung > a { font-size: 14px; color: #ffd596; } .stoerung.kritisch > a { color: #ffb3c3; }
+.stoerung ul { list-style: none; margin: 0; padding: 0; }
+.stoerung li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 5px 0; border: 0; font-size: 15px; font-weight: 550; line-height: 1.35; }
+.stoerung li span { min-width: 0; overflow-wrap: anywhere; }
+.stoerung button { flex: none; min-height: 34px; padding: 5px 13px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.28); background: none; box-shadow: none; color: var(--text); font: 600 13px var(--body); cursor: pointer; }
 .tagesbild .bildtag { display: block; height: 190px; border-radius: 22px; overflow: hidden; }
 .tagesbild img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; }
 .tagesbild .bildtag::after { content: ""; position: absolute; inset: 0; border-radius: 22px; background: linear-gradient(transparent 45%, rgba(9, 10, 28, 0.72)); pointer-events: none; }
@@ -539,6 +552,7 @@ a.geldkopf:hover { background: linear-gradient(130deg, #5347dd, #9450d4 70%, #c4
 @media (max-width: 760px) {
   main.heute { grid-template-columns: minmax(0, 1fr); } main.heute, .heute > section, .tagespaar { gap: 10px; }
   .tagesbild .bildtag { height: 78px; } .tagesbild .bildtag:not([hidden]) + h1 { left: 16px; bottom: 11px; font-size: 19px; }
+  .server:not(.stoerung) a { padding: 10px 16px; } .heute > .stoerung { padding: 10px 16px; }
   .karte { padding: 13px 16px; } .geldkopf b { font-size: 38px; } .geldkopf .zahl { margin-bottom: 9px; }
   .warnungen { padding: 4px 16px; } .agenda { padding-bottom: 5px; } .zeilen li { padding: 3px 0; } .agenda h2 { margin-bottom: 2px; } .frage .knoepfe { margin-top: 9px; } .frage .knoepfe :is(a, button) { min-height: 38px; padding: 6px 14px; } .woche { margin-top: 9px; } .heute details > summary { padding: 4px 0; } .kachel { padding: 11px 14px; }
 }

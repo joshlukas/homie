@@ -19,7 +19,7 @@ import jinja2
 from aiohttp import web
 from yarl import URL
 
-from . import agenten, assistent, ausfuehren, bildtag, dokumente, gedaechtnis, gesundheit, guide, katalog, meintag, module, plaene, proxmox, verbinden, yamtrack
+from . import agenten, assistent, ausfuehren, bildtag, dokumente, gedaechtnis, gesundheit, guide, katalog, lage, meintag, module, plaene, proxmox, verbinden, yamtrack
 from .ablage import Ablage
 from .anmeldung import COOKIE, MIN_LAENGE, Anmeldung, passwort_maengel
 from .config import PAKET, VERSION, Einstellungen
@@ -45,6 +45,7 @@ K_ERK = web.AppKey("erkundung", Erkundung)
 K_SITZUNG = web.RequestKey("sitzung", object)
 K_AGENT = web.RequestKey("agent", str)
 K_LAUF = web.AppKey("lauf", dict)
+K_LAGE = web.AppKey("lage", lage.Lage)
 K_MARKEN = web.AppKey("marken", dict)       # kurzlebige Marken für den Rahmen mit dem eigenen Plan: Marke → gültig bis
 K_BRIEFE = web.AppKey("briefe", dict)       # Bremse für den Briefkasten der Gesundheits-App: Absender → Zeitpunkte
 BRIEFKASTEN = "/api/health-webhook"
@@ -338,25 +339,43 @@ async def frueher(request: web.Request) -> web.Response:
     raise web.HTTPSeeOther(FRUEHER[request.path.rstrip("/") or "/"])
 
 
-async def _erreichbar(sitzung: aiohttp.ClientSession, adresse: str) -> tuple[bool, int]:
-    beginn = time.monotonic()
+def _geprueft(app: web.Application) -> list[dict]:
+    """Die Dienste, deren Zustand Homie beobachtet: alle gefundenen außer den ausgeblendeten."""
+    return [k for k in _karten(app) if k["zustand"] != "ignoriert" and k["adresse"]]
+
+
+async def _lage(app: web.Application) -> dict:
+    zugang = _zugang(app, "virtualisierung", ("token-id", "token"))
+    # Ein verbundenes Proxmox wird ausführlich gelesen und braucht keine zweite Prüfung, ob es antwortet.
+    karten = [k for k in _geprueft(app) if not (zugang and k["adresse"] == zugang[0])]
+    return await app[K_LAGE].holen(karten, app[K_EINST].docker_url, zugang)
+
+
+async def api_lage(request: web.Request) -> web.Response:
+    return web.json_response(await _lage(request.app), dumps=lambda o: json.dumps(o, ensure_ascii=False))
+
+
+async def api_lage_bekannt(request: web.Request) -> web.Response:
+    """„Weiß ich“ auf „Heute“: diesen Hinweis nicht mehr zeigen, bis er sich ändert."""
     try:
-        async with sitzung.get(adresse, allow_redirects=False):
-            return True, int((time.monotonic() - beginn) * 1000)
-    except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError):
-        return False, 0
+        kennung = str((await request.json())["id"])
+    except (ValueError, KeyError, TypeError):
+        kennung = ""
+    if not request.app[K_LAGE].stumm(kennung):
+        return web.json_response({"ok": False, "fehler": "Diesen Hinweis gibt es nicht mehr."}, status=404)
+    return web.json_response({"ok": True})
 
 
 async def uebersicht(request: web.Request) -> web.Response:
     """Startseite: alle Dienste mit ihrem Zustand in diesem Augenblick (ein lesender Abruf je Dienst)."""
     app = request.app
-    karten = [k for k in _karten(app) if k["zustand"] != "ignoriert" and k["adresse"]]
-    async with aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=False, limit=30), timeout=aiohttp.ClientTimeout(total=3)) as s:
-        antworten = await asyncio.gather(*(_erreichbar(s, k["adresse"]) for k in karten))
+    karten = _geprueft(app)
+    async with lage.pruefsitzung() as s:
+        stand, *antworten = await asyncio.gather(_lage(app), *(lage.erreichbar(s, k["adresse"]) for k in karten))
     for k, (da, ms) in zip(karten, antworten):
         k["da"], k["ms"] = da, ms
     karten.sort(key=lambda k: (k["da"], k["zustand"] != "verbunden", k["name"].lower()))
-    return _seite(request, "uebersicht.html", dienste=karten, da=sum(1 for k in karten if k["da"]),
+    return _seite(request, "uebersicht.html", dienste=karten, server=stand["server"], da=sum(1 for k in karten if k["da"]),
                   module=[s for s in module.stand(app[K_DB], app[K_ABLAGE]) if s.aktiv and s.modul.menue and not s.modul.kern], letzte=letzte(app[K_DB]))
 
 
@@ -1200,6 +1219,7 @@ def app_bauen(einst: Einstellungen, erkundung_ziele: list[str] | None = None, er
     app[K_BRIEFE] = {}
     app[K_STAND] = _static_stand()
     app[K_MARKEN] = {}
+    app[K_LAGE] = lage.Lage(app[K_DB])
     plaene.unterbrochene_markieren(db)
     app[K_JINJA] = jinja2.Environment(
         loader=jinja2.FileSystemLoader(PAKET / "templates"), autoescape=True, trim_blocks=True, lstrip_blocks=True
@@ -1229,6 +1249,8 @@ def app_bauen(einst: Einstellungen, erkundung_ziele: list[str] | None = None, er
         web.get("/api/dienste", api_dienste),
         web.get("/api/erkundung", api_erkundung),
         web.get("/api/tag", api_tag),
+        web.get("/api/lage", api_lage),
+        web.post("/api/lage/bekannt", api_lage_bekannt),
         web.get("/api/bild-des-tages", api_bild),
         web.post(BRIEFKASTEN, briefkasten),
         web.post(YAMTRACK_WEG, api_yamtrack),

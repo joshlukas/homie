@@ -143,6 +143,31 @@ async function load() {
     $("#errors").innerHTML = `<p class="err">Daten konnten nicht geladen werden: ${esc(e.message)}</p>`;
   }
 }
-load();
-setInterval(() => { if (document.visibilityState === "visible") load(); }, 60000);
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") load(); });
+
+// Serverlage: im Normalfall eine Zeile ganz unten. Erst eine Störung rückt nach oben und sagt, was los ist. Eigener Abruf, damit ein hängender Dienst die Seite nicht aufhält.
+function lageZeigen(l) {
+  const k = $("#server"), P = l.punkte || [], n = (l.bekannt || []).length;
+  k.hidden = !l.da;
+  k.className = "karte server" + (P.length ? " stoerung" + (P.some((p) => p.ton === "kritisch") ? " kritisch" : "") : "");
+  k.innerHTML = P.length
+    ? `<a href="/blueprint/dienste">Server</a><ul>${P.slice(0, 3).map((p) => `<li><span>${esc(p.text)}</span><button type="button" data-bekannt="${esc(p.id)}" title="Nicht mehr melden, bis sich daran etwas ändert">Weiß ich</button></li>`).join("")}</ul>${P.length > 3 ? `<a href="/blueprint/dienste">${P.length === 4 ? "1 weiterer Hinweis" : P.length - 3 + " weitere Hinweise"}</a>` : ""}`
+    : `<a href="/blueprint/dienste"><i></i><b>Server läuft</b><small>${esc(n ? (n === 1 ? "1 bekannter Hinweis" : n + " bekannte Hinweise") : l.gut)}</small></a>`;
+}
+async function ladeLage() {
+  try {
+    const r = await fetch("/api/lage", {cache: "no-store"});
+    if (r.ok && !r.redirected) lageZeigen(await r.json());
+  } catch (e) { $("#server").hidden = true; }      // Homie selbst ist weg: das meldet schon load(); eine alte grüne Zeile wäre falsch
+}
+$("#server").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-bekannt]");
+  if (!b) return;
+  b.disabled = true;
+  try { await fetch("/api/lage/bekannt", {method: "POST", headers: {"Content-Type": "application/json", "X-Homie-CSRF": document.body.dataset.csrf}, body: JSON.stringify({id: b.dataset.bekannt})}); } catch (e) { b.disabled = false; return; }
+  ladeLage();
+});
+
+const alles = () => { if (document.visibilityState === "visible") { load(); ladeLage(); } };
+load(); ladeLage();
+setInterval(alles, 60000);
+document.addEventListener("visibilitychange", alles);
