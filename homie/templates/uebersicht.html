@@ -4,11 +4,18 @@
 <section class="kopf">
   <h1>Blueprint</h1>
   {% include "_blueprint_tabs.html" %}
-  <p class="leiser">Deine Dienste, so wie sie in diesem Augenblick antworten.</p>
+  {% if not plan_teil %}<p class="leiser">Deine Dienste, so wie sie in diesem Augenblick antworten.</p>{% endif %}
 </section>
 {% if not dienste %}
+{% include "_plan_teil.html" %}
 <div class="glas leer"><h3>Noch keine Dienste</h3><p class="leiser">Starte im Onboarding die Erkundung, dann erscheinen deine Dienste hier.</p>
   <div class="knoepfe"><a class="knopf" href="/onboarding">Zum Onboarding</a></div></div>
+{% else %}
+{% if plan_teil %}
+<p class="lagezeile leiser"><span class="chip {{ 'verbunden' if da == dienste | length else 'aus' }}">{{ da }} von {{ dienste | length }} erreichbar</span>
+  {%- if da < dienste | length %}Antwortet nicht: {{ dienste | rejectattr('da') | map(attribute='name') | join(', ') }}{% endif %}</p>
+{% include "_plan_teil.html" %}
+<details class="zustand"><summary>Zustand jedes Dienstes</summary><div>
 {% else %}
 <div class="kacheln">
   <div class="glas kachel{% if da < dienste | length %} ampel-gelb{% else %} ampel-gruen{% endif %}"><b>{{ da }} <small>von {{ dienste | length }}</small></b><span>Dienste erreichbar</span></div>
@@ -22,6 +29,7 @@
 {% endif %}
 
 <h2 class="gruppe"><span>Dienste</span></h2>
+{% endif %}
 <div class="raster">
   {% for d in dienste %}
   <a class="glas karte dienst{% if not d.da %} weg{% endif %}" href="{{ d.adresse }}" target="_blank" rel="noopener noreferrer" style="--c: {{ d.farbe }}">
@@ -31,5 +39,6 @@
   </a>
   {% endfor %}
 </div>
+{% if plan_teil %}</div></details>{% endif %}
 {% endif %}
 {% endblock %}

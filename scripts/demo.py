@@ -333,14 +333,13 @@ PAPERLESS = [web.get("/", lambda r: web.Response(text="<title>Paperless-ngx sign
 WEITERE = {"Jellyfin": ("medien", "jellyfin", "<title>Jellyfin</title>"), "Pi-hole": ("netz", "pihole", "<title>Pi-hole</title>"), "Ollama": ("ki-lokal", "ollama", "Ollama is running")}
 
 PLAN = """<!doctype html><html lang="de"><meta charset="utf-8"><title>Mein Heimnetz</title><style>
-body{margin:0;padding:34px 40px;background:#12142b;color:#e9eaf6;font:16px/1.55 system-ui,sans-serif}h1{font-size:30px;margin:0 0 6px}p{color:#a9acc8;margin:0 0 26px}
+body{margin:0;background:#12142b;color:#e9eaf6;font:16px/1.55 system-ui,sans-serif}h1{font-size:30px;margin:0 0 6px}p{color:#a9acc8;margin:0 0 26px}
 .reihe{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:18px}.k{flex:1 1 210px;background:#1c1f42;border:1px solid #33376a;border-radius:16px;padding:16px 18px}
 .k b{display:block;font-size:17px}.k small{color:#a9acc8}.k i{display:inline-block;width:10px;height:10px;border-radius:50%;background:#3ddc97;margin-right:8px}
 h2{font-size:14px;letter-spacing:.12em;text-transform:uppercase;color:#8f93ff;margin:26px 0 12px}</style>
-<h1>Mein Heimnetz</h1><p>Eine eigene, handgeschriebene Seite: Sie liegt als Datei im Datenordner und erscheint hier als „Plan“.</p>
-<h2>Eingang</h2><div class="reihe"><div class="k"><b><i></i>Router</b><small>Glasfaser, WLAN für Gäste getrennt</small></div><div class="k"><b><i></i>Switch im Flur</b><small>acht Anschlüsse, zwei frei</small></div></div>
-<h2>Server</h2><div class="reihe"><div class="k"><b><i></i>Mini-PC „keller“</b><small>Docker: Homie, Dokumentenarchiv, Medien</small></div><div class="k"><b><i></i>Rechner „ki“</b><small>Grafikkarte, lokale Sprachmodelle</small></div><div class="k"><b><i></i>NAS</b><small>Datensicherung jede Nacht</small></div></div>
-<h2>Geplant</h2><div class="reihe"><div class="k"><b>Zweite Sicherung außer Haus</b><small>verschlüsselt, einmal pro Woche</small></div><div class="k"><b>Wetterstation</b><small>Werte in Home Assistant</small></div></div></html>"""
+<section id="server" data-titel="Server"><p>Eine eigene, handgeschriebene Seite: Sie liegt als Datei im Datenordner, jeder Abschnitt wird ein Bereich.</p><div class="reihe"><div class="k"><b><i></i>Mini-PC „keller“</b><small>Docker: Homie, Dokumentenarchiv, Medien</small></div><div class="k"><b><i></i>Rechner „ki“</b><small>Grafikkarte, lokale Sprachmodelle</small></div><div class="k"><b><i></i>NAS</b><small>Datensicherung jede Nacht</small></div></div></section>
+<section id="netz" data-titel="Netzwerk"><div class="reihe"><div class="k"><b><i></i>Router</b><small>Glasfaser, WLAN für Gäste getrennt</small></div><div class="k"><b><i></i>Switch im Flur</b><small>acht Anschlüsse, zwei frei</small></div></div></section>
+<section id="geplant" data-titel="Geplant"><div class="reihe"><div class="k"><b>Zweite Sicherung außer Haus</b><small>verschlüsselt, einmal pro Woche</small></div><div class="k"><b>Wetterstation</b><small>Werte in Home Assistant</small></div></div></section></html>"""
 
 
 async def _starten(wege, port=0):

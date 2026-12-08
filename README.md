@@ -20,7 +20,7 @@
 | … oder als **Raster** nach Monaten. | ![Dokumente als Raster](docs/bilder/dokumente-raster.webp) |
 | **Geld** – vom Kontostand aus gerechnet: Girokonto − Kreditkarte − was noch weggeht + was noch reinkommt = frei bis Monatsende. Posten, Buchungen, Ausgaben nach Art und Geteiltes klappen auf. | ![Geld](docs/bilder/finanzen.webp) |
 | **Gesundheit** – Schritte, Puls, Schlaf und mehr aus der Home-Assistant-App des Handys, mit Wochenverlauf. | ![Gesundheit](docs/bilder/gesundheit.webp) |
-| **Blueprint** – dein Heimnetz an einem Ort: ein eigener, handgeschriebener *Plan*, der Zustand aller *Dienste*, das *Netz* mit Geräten, VMs und Containern, und der *Assistent*. | ![Blueprint: Dienste](docs/bilder/blueprint-dienste.webp) |
+| **Blueprint** – dein Heimnetz an einem Ort: ein eigener, handgeschriebener Plan, dessen Abschnitte selbst zu Bereichen werden, der Zustand aller *Dienste*, das *Netz* mit Geräten, VMs und Containern, und der *Assistent*. | ![Blueprint: Dienste](docs/bilder/blueprint-dienste.webp) |
 | **Onboarding** – hier lernt Homie dein Heimnetz kennen: erkunden, Dienst verbinden, Modul erscheint. | ![Onboarding](docs/bilder/onboarding.webp) |
 
 Am Handy sieht es so aus:
@@ -188,7 +188,7 @@ Mit `HOMIE_BILDER_FREIGABE=1` gibt der kleine Dienst `bilder-freigabe` diesen ei
 
 ## Eigene Seiten
 
-Liegt im Ordner `seiten` des Datenordners eine Datei `blueprint.html`, erscheint sie als Bereich *Plan* unter *Blueprint*: als Standbild ohne Skripte, mit Homies Menü dazu. Weitere HTML-Dateien dort erscheinen als zusätzliche Punkte unter *Mehr*. Solche Seiten laufen abgeschottet: Skripte dürfen laufen, kommen aber nicht an Homies Anmeldung oder Schnittstellen und laden nichts aus dem Internet nach (außer Bildern).
+Liegt im Ordner `seiten` des Datenordners eine Datei `blueprint.html`, erscheint sie als Bereich *Plan* unter *Blueprint*: als Standbild ohne Skripte, mit Homies Menü dazu. Abschnitte der Form `<section id="keller" data-titel="Keller">` werden stattdessen selbst zu Bereichen im Menü; die Kennungen `dienste`, `netz` und `assistent` stehen dabei auf derselben Seite wie Homies eigene Angaben dazu. Weitere HTML-Dateien dort erscheinen als zusätzliche Punkte unter *Mehr*. Solche Seiten laufen abgeschottet: Skripte dürfen laufen, kommen aber nicht an Homies Anmeldung oder Schnittstellen und laden nichts aus dem Internet nach (außer Bildern).
 
 ## Module
 

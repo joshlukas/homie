@@ -4,12 +4,27 @@
 <section class="kopf">
   <h1>Blueprint</h1>
   {% include "_blueprint_tabs.html" %}
-  <p class="leiser">Was der Notiz-Assistent über dich festhält und was die KI-Hilfe von außen kostet.</p>
+  {% if not plan_teil %}<p class="leiser">Was der Notiz-Assistent über dich festhält und was die KI-Hilfe von außen kostet.</p>{% endif %}
 </section>
 {% if meldung %}<p class="meldung gut" role="status">{{ meldung }}</p>{% endif %}
 {% if fehler %}
+{% include "_plan_teil.html" %}
 <div class="glas leer"><h3>Gerade nichts</h3><p class="meldung" role="alert">{{ fehler }}</p></div>
 {% else %}
+{% if daten.profil and daten.profil.vorschlaege %}
+<h2 class="gruppe"><span>Vorschläge fürs Profil</span></h2>
+{% for v in daten.profil.vorschlaege %}
+<div class="glas tagkarte">
+  <h3>{{ v.abschnitt }} <span class="chip">{{ {"ergaenzen": "ergänzen", "aendern": "ändern", "loeschen": "löschen", "ersetzen": "ersetzen"}.get(v.art, v.art) }}</span></h3>
+  {% if v.alt %}<p class="leiser klein alt">Bisher: {{ v.alt }}</p>{% endif %}
+  <p>{{ v.neu }}</p>
+  {% if v.grund %}<p class="leiser klein">Warum: {{ v.grund }}</p>{% endif %}
+  <form method="post" action="/m/entscheid/profil" class="ja-nein unten"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ v.id }}">
+    <button type="submit" name="annehmen" value="ja">Übernehmen</button><button type="submit" name="annehmen" value="nein" class="leise">Ablehnen</button></form>
+</div>
+{% endfor %}
+{% endif %}
+{% include "_plan_teil.html" %}
 {% if daten.nutzung %}
 <h2 class="gruppe"><span>KI von außen</span></h2>
 <div class="kacheln">
@@ -26,19 +41,6 @@
 {% endif %}
 
 {% if daten.profil %}
-{% if daten.profil.vorschlaege %}
-<h2 class="gruppe"><span>Vorschläge fürs Profil</span></h2>
-{% for v in daten.profil.vorschlaege %}
-<div class="glas tagkarte">
-  <h3>{{ v.abschnitt }} <span class="chip">{{ {"ergaenzen": "ergänzen", "aendern": "ändern", "loeschen": "löschen", "ersetzen": "ersetzen"}.get(v.art, v.art) }}</span></h3>
-  {% if v.alt %}<p class="leiser klein alt">Bisher: {{ v.alt }}</p>{% endif %}
-  <p>{{ v.neu }}</p>
-  {% if v.grund %}<p class="leiser klein">Warum: {{ v.grund }}</p>{% endif %}
-  <form method="post" action="/m/entscheid/profil" class="ja-nein unten"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ v.id }}">
-    <button type="submit" name="annehmen" value="ja">Übernehmen</button><button type="submit" name="annehmen" value="nein" class="leise">Ablehnen</button></form>
-</div>
-{% endfor %}
-{% endif %}
 <h2 class="gruppe"><span>Dein Profil</span></h2>
 <div class="glas tagkarte"><pre class="profil">{{ daten.profil.text or 'Noch leer.' }}</pre></div>
 {% endif %}

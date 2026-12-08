@@ -6,6 +6,7 @@ import datetime as dt
 import ipaddress
 import json
 import pathlib
+import re
 import secrets
 import tempfile
 import unittest
@@ -660,6 +661,38 @@ class Erkunden(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(r.headers["Content-Security-Policy"].startswith("sandbox allow-scripts"))
         for pfad in ("/s/gibtsnicht", "/s/..%2Fhomie.sqlite", "/s/B%C3%B6se%20Datei!"):
             self.assertEqual((await self.c.get(pfad)).status, 404, pfad)
+
+    async def test_abschnitte_des_plans_werden_bereiche(self):
+        ordner = pathlib.Path(self.tmp.name) / "seiten"
+        ordner.mkdir()
+        (ordner / "blueprint.html").write_text(
+            '<html><head></head><body><div class="wrap"><section id="keller" data-titel="Keller &amp; Dach">Regal <a href="#netz">zum Netz</a> <a href="#teil1">Teil</a></section>'
+            '<section id="netz" data-titel="Netzwerk">Zeichnung</section><section id="dienste" data-titel="Dienste">Kacheln</section>'
+            '<section id="ohne">kein Bereich</section><section id="plan" data-titel="Plan">vergeben</section></div><script>1</script></body></html>', encoding="utf-8")
+        for alt in ("/blueprint", "/blueprint/plan"):
+            self.assertEqual((await self.c.get(alt, allow_redirects=False)).headers["Location"], "/blueprint/keller")
+        seite = await (await self.c.get("/blueprint/keller")).text()
+        band = re.findall(r'<a href="([^"]+)"[^>]*>([^<]+)</a>', seite.split('aria-label="Bereiche im Blueprint">')[1].split("</nav>")[0])
+        self.assertEqual(band[:3], [("/blueprint/keller", "Keller &amp; Dach"), ("/blueprint/netz", "Netzwerk"), ("/blueprint/dienste", "Dienste")])
+        self.assertEqual(len({p for p, _ in band}), len(band))                                     # nichts steht doppelt im Band
+        self.assertIn('href="/blueprint" aria-current="page"', seite)
+        marke = seite.split("inhalt?marke=")[1].split("&")[0]
+        r = await self.c.get(f"/blueprint/plan/inhalt?marke={marke}&teil=keller")
+        inhalt = await r.text()
+        self.assertIn("[data-titel]:not(#keller)", inhalt)
+        self.assertRegex(inhalt, r'target="_top" href="http://[^"]+/blueprint/netz"')               # Verweis auf einen anderen Abschnitt führt zu dessen Bereich
+        self.assertIn('href="#teil1"', inhalt)
+        self.assertNotIn("<script", inhalt)
+        self.assertNotIn("allow-scripts", r.headers["Content-Security-Policy"])
+        self.assertIn("default-src 'none'", r.headers["Content-Security-Policy"])
+        self.assertEqual((await self.c.get(f"/blueprint/plan/inhalt?marke={marke}&teil=ohne")).status, 404)
+        self.assertNotIn("Gefundene Geräte", await (await self.c.get("/blueprint/netz")).text())     # vor der Erkundung nur der Abschnitt
+        await self.erkunden()
+        for pfad, zeichen in (("/blueprint/netz", "Gefundene Geräte"), ("/blueprint/dienste", "Zustand jedes Dienstes")):  # Homies Angaben und der Abschnitt auf einer Seite
+            text = await (await self.c.get(pfad)).text()
+            self.assertIn(f"&amp;teil={pfad.rsplit('/', 1)[1]}", text)
+            self.assertIn(zeichen, text)
+        self.assertEqual((await self.c.get("/blueprint/gibtsnicht", allow_redirects=False)).headers["Location"], "/blueprint")
 
     async def test_verbinden_ohne_browser(self):
         from homie.__main__ import dienst_verbinden

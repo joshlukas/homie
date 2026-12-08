@@ -11,6 +11,7 @@ import os
 import re
 import secrets
 import time
+from html import unescape
 from urllib.parse import urlsplit
 
 import aiohttp
@@ -165,17 +166,54 @@ def _eigene_seiten(app: web.Application) -> list[dict]:
 
 
 def _blueprint_tabs(app: web.Application, stand: list) -> list[dict]:
-    """Die Bereiche unter dem Menüpunkt „Blueprint“ – nur die, die es bei dieser Installation gibt."""
+    """Die Bereiche unter dem Menüpunkt „Blueprint“ – nur die, die es bei dieser Installation gibt.
+
+    Nennt der eigene Plan Abschnitte (siehe _plan_teile), werden sie selbst zu Bereichen: ein Menü statt zweier übereinander.
+    Homies eigene Bereiche, für die der Plan keinen Abschnitt hat, stehen dahinter."""
     aktiv = {s.modul.id for s in stand if s.aktiv}
-    tabs = []
-    if any(e["id"] == "blueprint" for e in _eigene_seiten(app)):
+    teile = _plan_teile(app)
+    tabs = [{"pfad": f"/blueprint/{kennung}", "titel": titel} for kennung, titel in teile.items()]
+    if not teile and _plan_datei(app) is not None:
         tabs.append({"pfad": "/blueprint/plan", "titel": "Plan"})
-    tabs.append({"pfad": "/blueprint/dienste", "titel": "Dienste"})
-    if "netzplan" in aktiv:
-        tabs.append({"pfad": "/blueprint/netz", "titel": "Netz"})
-    if "assistent" in aktiv:
-        tabs.append({"pfad": "/blueprint/assistent", "titel": "Assistent"})
+    for kennung, titel, da in (("dienste", "Dienste", True), ("netz", "Netz", "netzplan" in aktiv), ("assistent", "Assistent", "assistent" in aktiv)):
+        if da and kennung not in teile:
+            tabs.append({"pfad": f"/blueprint/{kennung}", "titel": titel})
     return tabs
+
+
+def _plan_datei(app: web.Application):
+    return next((e["datei"] for e in _eigene_seiten(app) if e["id"] == "blueprint"), None)
+
+
+def _plan_lesen(app: web.Application) -> str:
+    datei = _plan_datei(app)
+    try:
+        return datei.read_text(encoding="utf-8", errors="replace")[:5_000_000] if datei else ""
+    except OSError:
+        return ""
+
+
+def _plan_teile(app: web.Application) -> dict[str, str]:
+    """Abschnitte des eigenen Plans, die ein eigener Bereich sein wollen: <section id="keller" data-titel="Keller">.
+
+    Die Kennungen „dienste“, „netz“ und „assistent“ verbinden den Abschnitt mit Homies gleichnamigem Bereich."""
+    teile = {}
+    for marke in re.findall(r"<section\b[^>]*>", _plan_lesen(app), flags=re.I):
+        kennung = re.search(r'\sid="([a-z0-9][a-z0-9-]{0,30})"', marke)
+        titel = re.search(r'\sdata-titel="([^"]{1,30})"', marke)
+        if kennung and titel and kennung[1] != "plan":
+            teile[kennung[1]] = unescape(titel[1])
+    return teile
+
+
+def _plan_marke(app: web.Application) -> str:
+    """Kurzlebiger Einlass für den abgeschotteten Rahmen des Plans (siehe torwaechter)."""
+    marken, jetzt = app[K_MARKEN], time.time()
+    for alt in [m for m, bis in marken.items() if bis < jetzt]:
+        del marken[alt]
+    marke = secrets.token_urlsafe(24)
+    marken[marke] = jetzt + 300
+    return marke
 
 
 def _gesehen_da(app: web.Application) -> bool:
@@ -190,7 +228,11 @@ def _seite(request: web.Request, vorlage: str, status: int = 200, **werte) -> we
     if sitzung is not None:
         stand = module.stand(app[K_DB], app[K_ABLAGE])
         menue = [s.modul for s in stand if s.aktiv and s.modul.menue]
-        werte.setdefault("bp_tabs", _blueprint_tabs(app, stand))
+        if request.path.startswith("/blueprint"):
+            werte.setdefault("bp_tabs", _blueprint_tabs(app, stand))
+            teil = request.path.removeprefix("/blueprint/")
+            if teil in _plan_teile(app):      # Abschnitt des eigenen Plans, der auf diese Seite gehört (_plan_teil.html)
+                werte.update(plan_teil=teil, marke=_plan_marke(app))
     html = app[K_JINJA].get_template(vorlage).render(
         version=VERSION, pfad=request.path, menue=menue, gesehen_da=bool(menue) and _gesehen_da(app), csrf=sitzung.csrf if sitzung else "",
         eigene_seiten=[e for e in _eigene_seiten(app) if e["id"] != "blueprint"] if sitzung is not None else [], **werte
@@ -322,19 +364,20 @@ async def blueprint(request: web.Request) -> web.Response:
     raise web.HTTPSeeOther(_blueprint_tabs(request.app, module.stand(request.app[K_DB], request.app[K_ABLAGE]))[0]["pfad"])
 
 
-def _plan_datei(app: web.Application):
-    return next((e["datei"] for e in _eigene_seiten(app) if e["id"] == "blueprint"), None)
-
-
 async def blueprint_plan(request: web.Request) -> web.Response:
+    """Der eigene Plan am Stück. Besteht er aus Abschnitten mit eigenem Bereich, geht es zum ersten davon."""
     if _plan_datei(request.app) is None:
         raise web.HTTPSeeOther("/blueprint/dienste")
-    marken, jetzt = request.app[K_MARKEN], time.time()
-    for alt in [m for m, bis in marken.items() if bis < jetzt]:
-        del marken[alt]
-    marke = secrets.token_urlsafe(24)
-    marken[marke] = jetzt + 300
-    return _seite(request, "blueprint_plan.html", marke=marke)
+    if teile := _plan_teile(request.app):
+        raise web.HTTPSeeOther(f"/blueprint/{next(iter(teile))}")
+    return _seite(request, "blueprint_plan.html", marke=_plan_marke(request.app))
+
+
+async def blueprint_teil(request: web.Request) -> web.Response:
+    """Ein Abschnitt des eigenen Plans, zu dem Homie selbst nichts beizutragen hat."""
+    if request.path.removeprefix("/blueprint/") not in _plan_teile(request.app):
+        raise web.HTTPSeeOther("/blueprint")
+    return _seite(request, "blueprint_teil.html")
 
 
 # Der Plan rechnet mit einem eigenen festen Menü (58 px) über sich. Im Rahmen gibt es das nicht: Homies Menü steht außerhalb.
@@ -348,6 +391,12 @@ body { padding-top: 0 !important; }
 .nav::-webkit-scrollbar { display: none; }
 section, [id] { scroll-margin-top: 76px !important; }"""
 
+# Ein einzelner Abschnitt steht ohne eigenen Hintergrund und Rand mitten in Homies Seite; alles andere im Plan ist ausgeblendet.
+PLAN_TEIL = """:root { color-scheme: dark !important; }
+html, body { background: none !important; margin: 0 !important; padding: 0 !important; min-height: 0 !important; height: auto !important; overflow: hidden !important; }
+nav.menue, .nav, .wrap > :not([data-titel]), [data-titel]:not(#TEIL) { display: none !important; }
+.wrap { max-width: none !important; padding: 0 !important; margin: 0 !important; display: block !important; }"""
+
 
 async def blueprint_plan_inhalt(request: web.Request) -> web.Response:
     """Der eigene, handgeschriebene Plan (seiten/blueprint.html) – als Standbild in Homies Rahmen.
@@ -355,12 +404,9 @@ async def blueprint_plan_inhalt(request: web.Request) -> web.Response:
     Er läuft abgeschottet und ohne Skripte. Entfernt werden: Skripte, sein eigenes Menüband, die Verweise auf
     Google Fonts und sein Favicon – die Schriften kommen stattdessen von Homie. Verweise auf andere Seiten bleiben
     und öffnen sich in einem neuen Tab; Bilder darf er von überall laden (img-src *), sonst nichts von außen."""
-    datei = _plan_datei(request.app)
-    if datei is None:
-        raise web.HTTPNotFound()
-    try:
-        inhalt = datei.read_text(encoding="utf-8", errors="replace")[:5_000_000]
-    except OSError:
+    inhalt = _plan_lesen(request.app)
+    teil, teile = request.query.get("teil", ""), _plan_teile(request.app)
+    if not inhalt or (teil and teil not in teile):
         raise web.HTTPNotFound()
     hier = f"{'https' if _https(request) else 'http'}://{request.host}"
     inhalt = re.sub(r"<script\b.*?</script>", "", inhalt, flags=re.S | re.I)
@@ -368,11 +414,20 @@ async def blueprint_plan_inhalt(request: web.Request) -> web.Response:
     inhalt = re.sub(r"<link\b[^>]*(fonts\.googleapis|rel=\"icon\")[^>]*>", "", inhalt, flags=re.I)
     inhalt = re.sub(r"<a\b(?![^>]*\btarget=)([^>]*\bhref=\"https?://)", r'<a target="_blank" rel="noopener noreferrer"\1', inhalt, flags=re.I)
     schrift = (PAKET / "static" / "schrift" / "schrift.css").read_text(encoding="utf-8").replace('url("/static/', f'url("{hier}/static/')
-    zusatz = f"<style>{schrift}\n{PLAN_RAHMEN}</style>"
+    zusatz = f"<style>{schrift}\n{PLAN_TEIL.replace('TEIL', teil) if teil else PLAN_RAHMEN}</style>"
+    schotten = "allow-popups allow-popups-to-escape-sandbox"
+    if teil:
+        # Verweise auf andere Abschnitte führen zu deren Bereich. Damit Homie die Höhe des Abschnitts messen kann (static/plan.js),
+        # gilt der Rahmen hier als eigene Herkunft – Skripte bleiben trotzdem doppelt gesperrt (sandbox und default-src 'none').
+        inhalt = re.sub(r'href="#([a-z0-9-]+)"', lambda m: f'target="_top" href="{hier}/blueprint/{m[1]}"' if m[1] in teile and m[1] != teil else m[0], inhalt)
+        schotten += " allow-same-origin allow-top-navigation-by-user-activation"
     stelle = inhalt.lower().find("</head>")
-    inhalt = inhalt[:stelle] + zusatz + inhalt[stelle:] if stelle >= 0 else zusatz + inhalt
+    if stelle < 0:      # Datei ohne Kopf: hinter die erste Zeile <!doctype …>, davor würde der Browser in den Altmodus schalten
+        doctype = re.match(r"\s*<!doctype[^>]*>", inhalt, flags=re.I)
+        stelle = doctype.end() if doctype else 0
+    inhalt = inhalt[:stelle] + zusatz + inhalt[stelle:]
     return web.Response(text=inhalt, content_type="text/html", headers={
-        "Content-Security-Policy": "sandbox allow-popups allow-popups-to-escape-sandbox; default-src 'none'; style-src 'unsafe-inline'; "
+        "Content-Security-Policy": f"sandbox {schotten}; default-src 'none'; style-src 'unsafe-inline'; "
                                    f"img-src * data: blob:; font-src {hier}; frame-ancestors {hier}",
         "X-Frame-Options": ""})
 
@@ -1073,12 +1128,18 @@ async def gesehen(request: web.Request) -> web.Response:
     return _ansicht(request, "gesehen", "Gesehen")
 
 
+def _ist_aktiv(app: web.Application, kennung: str) -> bool:
+    return any(s.aktiv and s.modul.id == kennung for s in module.stand(app[K_DB], app[K_ABLAGE]))
+
+
 def _aktiv(request: web.Request, kennung: str) -> None:
-    if not any(s.aktiv and s.modul.id == kennung for s in module.stand(request.app[K_DB], request.app[K_ABLAGE])):
+    if not _ist_aktiv(request.app, kennung):
         raise web.HTTPNotFound(text="Dieses Modul ist nicht aktiv.")
 
 
 async def blueprint_netz(request: web.Request) -> web.Response:
+    if not _ist_aktiv(request.app, "netzplan") and "netz" in _plan_teile(request.app):
+        return await blueprint_teil(request)
     modul = _bereich(request, "netzplan")
     virt, virt_fehler = None, ""
     zugang = _zugang(request.app, "virtualisierung", ("token-id", "token"))
@@ -1091,6 +1152,8 @@ async def blueprint_netz(request: web.Request) -> web.Response:
 
 
 async def blueprint_assistent(request: web.Request) -> web.Response:
+    if not _ist_aktiv(request.app, "assistent") and "assistent" in _plan_teile(request.app):
+        return await blueprint_teil(request)
     return await _seite_assistent(request, _bereich(request, "assistent"))
 
 
@@ -1153,6 +1216,7 @@ def app_bauen(einst: Einstellungen, erkundung_ziele: list[str] | None = None, er
         web.get("/blueprint/dienste", uebersicht),
         web.get("/blueprint/netz", blueprint_netz),
         web.get("/blueprint/assistent", blueprint_assistent),
+        web.get("/blueprint/{teil:[a-z0-9-]+}", blueprint_teil),
         *[web.get(weg + zusatz, frueher) for weg in FRUEHER for zusatz in ("", "/") if not weg.endswith(".html") or not zusatz],
         web.get("/s/{name}", eigene_seite),
         web.post("/m/entscheid/{art:finanzen|training|profil|betrag}", entscheid),

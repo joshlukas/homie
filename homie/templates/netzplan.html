@@ -4,9 +4,13 @@
 <section class="kopf">
   <h1>Blueprint</h1>
   {% include "_blueprint_tabs.html" %}
-  <p class="leiser">{{ geraete | length }} Geräte aus der letzten Erkundung. Gezeigt wird, was im Heimnetz auf bekannten Ports geantwortet hat – Geräte ohne solche Dienste (Handys, Lampen) tauchen hier noch nicht auf. <a href="/onboarding">Erneut erkunden</a></p>
+  {% if not plan_teil %}<p class="leiser">{{ geraete | length }} Geräte aus der letzten Erkundung. Gezeigt wird, was im Heimnetz auf bekannten Ports geantwortet hat – Geräte ohne solche Dienste (Handys, Lampen) tauchen hier noch nicht auf. <a href="/onboarding">Erneut erkunden</a></p>{% endif %}
 </section>
 
+{% if plan_teil %}{% include "_plan_teil.html" %}
+<details class="zustand"><summary>Gefundene Geräte, virtuelle Maschinen und Container</summary><div>
+<p class="leiser klein">{{ geraete | length }} Geräte aus der letzten Erkundung. Gezeigt wird, was im Heimnetz auf bekannten Ports geantwortet hat – Geräte ohne solche Dienste (Handys, Lampen) tauchen hier noch nicht auf. <a href="/onboarding">Erneut erkunden</a></p>
+{% endif %}
 <div class="plan">
   <div class="knoten wolke"><b>Internet</b></div>
   <div class="strang" aria-hidden="true"></div>
@@ -63,4 +67,5 @@
   </ul>
 </div>
 {% endif %}
+{% if plan_teil %}</div></details>{% endif %}
 {% endblock %}
