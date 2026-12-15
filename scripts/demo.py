@@ -167,6 +167,11 @@ async def nd_ki(request):
                               "anker": {"guthaben": 20.0, "gesamt": 0.0, "stand": tag(40) + "T10:00"}, "guthaben": 17.59})
 
 
+async def nd_belege(request):
+    return web.json_response({"fragen": [{"id": "1900000000000000001", "tag": tag(1), "von": "Fahrradladen Musterrad", "betreff": "Ihre Reparatur ist abholbereit", "betrag": 64.5,
+                                          "grund": "Nennt einen Betrag, ist aber eher eine Abholmeldung."}]})
+
+
 async def nd_profil(request):
     return web.json_response({"profil": "## Alltag\nArbeitet meist von zu Hause.\nTrainiert drei Mal pro Woche.\n\n## Essen\nTrinkt morgens Kaffee, isst mittags warm.\n\n## Technik\nBetreibt einen kleinen Heimserver.",
                               "vorschlaege": [{"id": 3, "erstellt": tag(1), "abschnitt": "Essen", "art": "ergaenzen", "alt": "", "neu": "Samstags Einkauf auf dem Wochenmarkt.",
@@ -215,7 +220,7 @@ async def nd_stand(request):
 
 
 NOTIZDIENST = [web.get("/api/eintraege", nd_eintraege), web.get("/api/finanzen", nd_finanzen), web.get("/api/cospend", nd_cospend), web.get("/api/claude", nd_ki),
-               web.get("/api/profil", nd_profil), web.get("/api/gesundheit", nd_gesundheit), web.post("/api/aufnahme", nd_annehmen), web.post("/api/finanzen/import", nd_annehmen),
+               web.get("/api/profil", nd_profil), web.get("/api/belege", nd_belege), web.get("/api/gesundheit", nd_gesundheit), web.post("/api/aufnahme", nd_annehmen), web.post("/api/finanzen/import", nd_annehmen),
                web.post("/api/{art}/entscheid", nd_annehmen), web.post("/api/frage", nd_frage), web.get("/api/stand", nd_stand)]
 
 

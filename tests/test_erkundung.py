@@ -257,7 +257,7 @@ NOTIZDIENST = {"/api/eintraege": _nd(_nd_eintraege), "/api/finanzen": _nd(_nd_fi
                "/api/gesundheit": _nd(_nd_gesundheit), "/api/profil": _nd(_nd_profil), "/api/cospend": _nd(_nd_cospend), "/api/claude": _nd(_nd_ki),
                "POST /api/health-webhook": _nd_lieferung,
                "POST /api/frage": _nd(_nd_frage), "/api/stand": _nd(_nd_stand),
-               **{f"POST /api/{art}/entscheid": _nd(_nd_entscheid(art)) for art in ("finanzen", "training", "profil", "betrag")}}
+               **{f"POST /api/{art}/entscheid": _nd(_nd_entscheid(art)) for art in ("finanzen", "training", "profil", "betrag", "beleg")}}
 
 
 async def _ping(request):
@@ -440,6 +440,9 @@ class Erkunden(unittest.IsolatedAsyncioTestCase):
         # Rückfrage zu einem auffälligen Betrag: die Nummer geht als Zahl weiter
         r = await self.c.post("/api/tag/entscheid/betrag", json={"id": "4", "annehmen": True}, headers={"X-Homie-CSRF": self.csrf})
         self.assertEqual((await r.json(), ENTSCHIEDEN[-1]), ({"ok": True}, ("betrag", {"id": 4, "annehmen": True})))
+        # Zweifelsfall des Beleg-Dienstes: die Kennung der Mail ist lang und bleibt Text
+        r = await self.c.post("/api/tag/entscheid/beleg", json={"id": "1900000000000000001", "annehmen": True}, headers={"X-Homie-CSRF": self.csrf})
+        self.assertEqual((await r.json(), ENTSCHIEDEN[-1]), ({"ok": True}, ("beleg", {"id": "1900000000000000001", "annehmen": True})))
         # eingesprochenen Termin abhaken: merkt sich Homie selbst, nur die Nummer
         self.assertEqual((await self.c.post("/api/tag/entscheid/termin", json={"id": "12"})).status, 403)
         self.assertEqual((await self.c.post("/api/tag/entscheid/termin", json={"id": "x'"}, headers={"X-Homie-CSRF": self.csrf})).status, 400)

@@ -102,6 +102,9 @@ function sammeln(d, G) {
   const was = {ergaenzen: "Ins Profil aufnehmen?", ersetzen: "Im Profil ändern?", streichen: "Aus dem Profil streichen?"};
   for (const v of P.vorschlaege || [])
     aus.push({art: "profil", id: v.id, titel: was[v.art] || was.ergaenzen, neben: `„${v.art === "streichen" ? v.alt : v.neu}“` + (v.art === "ersetzen" && v.alt ? ` statt „${v.alt}“` : ""), ja: "Ja", nein: "Nein"});
+  // Mail, bei der der Beleg-Dienst nicht sicher ist: Ja legt sie als Blatt in Paperless ab, Nein lässt sie liegen.
+  for (const b of (d.belege && d.belege.fragen) || [])
+    aus.push({art: "beleg", id: b.id, titel: `Mail von ${b.von}: Als Beleg ablegen?`, neben: `„${b.betreff}“ · ${kurzTag(b.tag)}` + (b.betrag ? ` · ${eur(b.betrag)}` : ""), ja: "Ja, ablegen", nein: "Nein"});
   return aus;
 }
 function frageZeigen() {

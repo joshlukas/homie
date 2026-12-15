@@ -374,6 +374,9 @@ class _Guide:
         if v:
             self.entscheidungen += len(v)
 
+    def belege(self) -> None:
+        self.entscheidungen += len((self.d.get("belege") or {}).get("fragen") or [])
+
     def kopf(self) -> str:
         """Ein Satz, der den Tag zusammenfasst: erst was ansteht, dann was Aufmerksamkeit braucht."""
         teile = []
@@ -398,7 +401,7 @@ class _Guide:
     def bauen(self) -> dict:
         self.entscheidungen = 0
         self.termine_je_tag = {}
-        for schritt in (self.termine, self.aufgaben, self.geld, self.verrechnung, self.koerper, self.ki, self.profil):
+        for schritt in (self.termine, self.aufgaben, self.geld, self.verrechnung, self.koerper, self.ki, self.profil, self.belege):
             try:
                 schritt()
             except (KeyError, TypeError, ValueError, AttributeError, StopIteration):

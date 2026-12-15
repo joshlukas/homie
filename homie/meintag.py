@@ -166,7 +166,7 @@ def _yamtrack(datei: str) -> dict:
 async def schnappschuss(helfer_zugang, ha_zugang, tage: int = 7, ich: str = "", yamtrack_db: str = "") -> dict:
     """Holt alles für „Heute“ gleichzeitig und gibt es roh zurück (die Schlüsse zieht guide.py).
 
-    Felder: eintraege/kategorien (Notizen der letzten `tage`), gesundheit, kalender, finanzen, cospend, claude, profil,
+    Felder: eintraege/kategorien (Notizen der letzten `tage`), gesundheit, kalender, finanzen, cospend, claude, profil, belege,
     yamtrack – jeweils None, wenn die Quelle fehlt oder ausfällt; fehler sammelt verständliche Gründe dafür.
     Zugänge sind (Adresse, {"token": …}) oder None. Die Antwort wird 20 Sekunden lang wiederverwendet; wer etwas
     ändert (Entscheidung, Lieferung), leert dafür _merker."""
@@ -179,7 +179,7 @@ async def schnappschuss(helfer_zugang, ha_zugang, tage: int = 7, ich: str = "", 
     helfer = _Quelle(helfer_zugang, {"Authorization": f"Bearer {helfer_zugang[1]['token']}"} if helfer_zugang else {})
     ha = _Quelle(ha_zugang, {"Authorization": f"Bearer {ha_zugang[1]['token']}"} if ha_zugang else {})
     aus = {"tage": tage, "ich": ich, "fehler": [], "eintraege": [], "kategorien": {}, "yamtrack": None, "gesundheit": None, "kalender": None,
-           "finanzen": None, "cospend": None, "claude": None, "profil": None}
+           "finanzen": None, "cospend": None, "claude": None, "profil": None, "belege": None}
 
     async def versuch(feld: str, was: str, aufgabe):
         try:
@@ -200,7 +200,9 @@ async def schnappschuss(helfer_zugang, ha_zugang, tage: int = 7, ich: str = "", 
                          versuch("finanzen", "Finanzen nicht lesbar", helfer.holen(s, "/api/finanzen", 30)),
                          versuch("cospend", "Geteilte Ausgaben nicht lesbar", helfer.holen(s, f"/api/cospend?tage={tage}", 25)),
                          versuch("claude", "KI-Kosten nicht lesbar", helfer.holen(s, "/api/claude")),
-                         versuch("profil", "Profil nicht lesbar", helfer.holen(s, "/api/profil"))]
+                         versuch("profil", "Profil nicht lesbar", helfer.holen(s, "/api/profil")),
+                         # Mails, bei denen unklar ist, ob sie ein Beleg sind; ältere Assistenten kennen den Weg nicht (dann None)
+                         versuch("belege", "Beleg-Fragen nicht lesbar", helfer.holen(s, "/api/belege"))]
         else:
             aus["fehler"].append("Der Notiz-Assistent ist nicht verbunden – Notizen, Finanzen und Trainings fehlen.")
         if yamtrack_db and os.path.exists(yamtrack_db):
