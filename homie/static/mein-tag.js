@@ -88,6 +88,9 @@ function sammeln(d, G) {
   // Betrag einer Sprachnotiz passt nicht zum bisherigen Preis: vermutlich verhört, also nachfragen statt buchen.
   for (const f of (d.cospend && d.cospend.betrag_fragen) || [])
     aus.push({art: "betrag", id: f.id, titel: `${f.titel}: Welcher Betrag stimmt?`, neben: `Verstanden: ${eur(f.gesagt)}, sonst: ${eur(f.ueblich)}`, ja: eur(f.ueblich), nein: eur(f.gesagt)});
+  // Online-Bestellung aus einer Bestellmail: Ja trägt sie je zur Hälfte in die gemeinsame Ausgabenliste ein.
+  for (const k of (d.belege && d.belege.kaeufe) || [])
+    aus.push({art: "kauf", id: k.id, titel: `${k.name} ${eur(k.betrag)} teilen?`, neben: [`Bestellt am ${kurzTag(k.tag)}`, k.kategorie, k.artikel].filter(Boolean).join(" · "), ja: "Teilen", nein: "Nicht teilen"});
   for (const u of (F.cospend_offen && F.cospend_offen.liste) || [])
     aus.push({art: "finanzen", id: u.id, titel: `${u.name} ${eur(u.betrag)} teilen?`, neben: `Kartenkauf vom ${kurzTag(u.tag)}`, ja: "Teilen", nein: "Nicht teilen"});
   for (const v of g.training_vorschlaege || [])

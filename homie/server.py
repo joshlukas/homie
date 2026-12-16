@@ -723,7 +723,7 @@ async def entscheid(request: web.Request) -> web.Response:
     daten = await request.post()
     art = request.match_info["art"]
     _, meldung = await assistent.entscheid(zugang[0], zugang[1]["token"], art, str(daten.get("id", ""))[:80], daten.get("annehmen") == "ja")
-    ziel = {"finanzen": "/m/finanzen", "training": "/m/gesundheit", "profil": "/blueprint/assistent", "betrag": "/m/tag", "beleg": "/m/tag"}[art]
+    ziel = {"finanzen": "/m/finanzen", "training": "/m/gesundheit", "profil": "/blueprint/assistent", "betrag": "/m/tag", "beleg": "/m/tag", "kauf": "/m/tag"}[art]
     raise web.HTTPSeeOther(str(URL(ziel).with_query(meldung=meldung)))
 
 
@@ -1239,7 +1239,7 @@ def app_bauen(einst: Einstellungen, erkundung_ziele: list[str] | None = None, er
         web.get("/blueprint/{teil:[a-z0-9-]+}", blueprint_teil),
         *[web.get(weg + zusatz, frueher) for weg in FRUEHER for zusatz in ("", "/") if not weg.endswith(".html") or not zusatz],
         web.get("/s/{name}", eigene_seite),
-        web.post("/m/entscheid/{art:finanzen|training|profil|betrag|beleg}", entscheid),
+        web.post("/m/entscheid/{art:finanzen|training|profil|betrag|beleg|kauf}", entscheid),
         web.get("/m/gedaechtnis/notizen", notizen),
         web.get("/m/gesundheit/training", training),
         web.get("/m/gesehen", gesehen),
@@ -1259,7 +1259,7 @@ def app_bauen(einst: Einstellungen, erkundung_ziele: list[str] | None = None, er
         web.get("/api/dokumente/suche", api_dokumente_suche),
         web.get("/m/dokumente/pdf/{nr:\\d+}", dokument_datei),
         web.post("/api/tag/entscheid/termin", api_termin_erledigt),
-        web.post("/api/tag/entscheid/{art:finanzen|training|profil|betrag|beleg}", api_tag_entscheid),
+        web.post("/api/tag/entscheid/{art:finanzen|training|profil|betrag|beleg|kauf}", api_tag_entscheid),
         web.get("/api/netzplan", api_netzplan),
         web.post("/erkundung/start", erkundung_start),
         web.post("/dienst/neu", dienst_neu),

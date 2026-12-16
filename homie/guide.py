@@ -375,7 +375,8 @@ class _Guide:
             self.entscheidungen += len(v)
 
     def belege(self) -> None:
-        self.entscheidungen += len((self.d.get("belege") or {}).get("fragen") or [])
+        b = self.d.get("belege") or {}
+        self.entscheidungen += len(b.get("fragen") or []) + len(b.get("kaeufe") or [])
 
     def kopf(self) -> str:
         """Ein Satz, der den Tag zusammenfasst: erst was ansteht, dann was Aufmerksamkeit braucht."""

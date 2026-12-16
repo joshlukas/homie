@@ -328,7 +328,7 @@ async def profil_und_nutzung(basis: str, token: str) -> dict:
 
 
 ENTSCHEID_WEGE = {"finanzen": "/api/finanzen/entscheid", "training": "/api/training/entscheid", "profil": "/api/profil/entscheid",
-                  "betrag": "/api/betrag/entscheid", "beleg": "/api/beleg/entscheid"}
+                  "betrag": "/api/betrag/entscheid", "beleg": "/api/beleg/entscheid", "kauf": "/api/kauf/entscheid"}
 
 
 async def entscheid(basis: str, token: str, art: str, kennung: str, annehmen: bool) -> tuple[bool, str]:

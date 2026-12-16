@@ -169,7 +169,9 @@ async def nd_ki(request):
 
 async def nd_belege(request):
     return web.json_response({"fragen": [{"id": "1900000000000000001", "tag": tag(1), "von": "Fahrradladen Musterrad", "betreff": "Ihre Reparatur ist abholbereit", "betrag": 64.5,
-                                          "grund": "Nennt einen Betrag, ist aber eher eine Abholmeldung."}]})
+                                          "grund": "Nennt einen Betrag, ist aber eher eine Abholmeldung."}],
+                              "kaeufe": [{"id": "000-0000000-0000001", "tag": tag(1), "name": "Versandhaus - Spülmaschinentabs", "kategorie": "Haus und Garten", "betrag": 14.99,
+                                          "artikel": "Spülmaschinentabs Classic, 80 Stück"}]})
 
 
 async def nd_profil(request):
