@@ -13,10 +13,13 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import io
+import json
 import os
 import re
 import secrets
 import shutil
+import tarfile
 import threading
 import time
 import unicodedata
@@ -364,6 +367,82 @@ class Eingang:
             with self._sperre:
                 self._stand(z["id"], fehler)
         return len(zeilen)
+
+
+# ---------- Sichern und Zurückspielen (python -m homie eingang-sichern / eingang-zurueckspielen) ----------
+SPALTEN = ("id", "art", "titel", "vorschau", "dateiname", "mime", "groesse", "sha256", "quelle", "pfad", "angelegt", "zustand", "geloescht", "zeit",
+           "weiter", "weiter_stand", "weiter_text", "weiter_zeit")
+
+
+def sichern(db: Datenbank, wurzel: Path, schon_da: set[str], aus) -> int:
+    """Schreibt ein tar: zuerst eingang.json mit allen Angaben, dann die Originale, die der Empfänger noch nicht hat.
+    Beschädigte Dateien bleiben draußen, damit sie nie eine heile Kopie ersetzen. Schlüssel und Konto sind nicht dabei."""
+    zeilen = [{s: z[s] for s in SPALTEN} for z in db.alle("SELECT * FROM eingang WHERE zustand IN ('gespeichert','fehler','endgueltig') ORDER BY rowid")]
+    zahl = 0
+    with tarfile.open(fileobj=aus, mode="w|") as tar:
+        liste = json.dumps(zeilen, ensure_ascii=False).encode()
+        kopf = tarfile.TarInfo("eingang.json")
+        kopf.size = len(liste)
+        tar.addfile(kopf, io.BytesIO(liste))
+        for z in zeilen:
+            if z["zustand"] != "gespeichert" or z["id"] in schon_da:
+                continue
+            try:
+                with open(wurzel / z["pfad"], "rb") as f:
+                    if os.fstat(f.fileno()).st_size != z["groesse"]:
+                        continue
+                    kopf = tarfile.TarInfo(z["pfad"])
+                    kopf.size = z["groesse"]
+                    tar.addfile(kopf, f)
+                    zahl += 1
+            except FileNotFoundError:            # gerade endgültig gelöscht
+                continue
+    return zahl
+
+
+def zurueckspielen(db: Datenbank, ein: "Eingang", quelle) -> tuple[int, int]:
+    """Nimmt so ein tar wieder auf. Vorhandenes bleibt unangetastet. Ergebnis: übernommen, nicht übernommen."""
+    ein.tmp.mkdir(parents=True, exist_ok=True, mode=0o700)
+    gut, offen = 0, {}
+    felder = f"INSERT INTO eingang ({', '.join(SPALTEN)}) VALUES ({', '.join('?' * len(SPALTEN))})"
+    with tarfile.open(fileobj=quelle, mode="r|") as tar:
+        for teil in tar:
+            if teil.name == "eingang.json" and not offen:
+                for z in json.load(tar.extractfile(teil)):
+                    if not UUID4.fullmatch(z["id"]) or db.eine("SELECT 1 FROM eingang WHERE id=?", (z["id"],)):
+                        continue
+                    if z["weiter_stand"] in ("wartet", "laeuft"):       # ob das je ankam, weiß nach dem Zurückspielen niemand
+                        z["weiter_stand"], z["weiter_text"] = "unklar", "Aus einer Sicherung zurückgespielt."
+                    if z["zustand"] == "endgueltig":
+                        db.ausfuehren(felder, tuple(z[s] for s in SPALTEN))
+                    elif re.fullmatch(r"[0-9]{4}/[0-9]{2}/" + z["id"], z["pfad"]):
+                        offen[z["pfad"]] = {**z, "zustand": "gespeichert"}
+                continue
+            z = offen.get(teil.name)
+            if z is None or not teil.isfile():
+                continue
+            part, fd = ein._part_oeffnen()
+            try:
+                inhalt = tar.extractfile(teil)
+                while stueck := inhalt.read(1024 * 1024):
+                    os.write(fd, stueck)
+                os.fsync(fd)
+                ziel = ein.wurzel / z["pfad"]
+                ziel.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+                if not _stimmt(part, z["sha256"]):
+                    continue
+                if not ziel.exists():
+                    os.link(part, ziel)
+                    _ordner_sichern(ziel.parent)
+                elif not _stimmt(ziel, z["sha256"]):
+                    continue
+                db.ausfuehren(felder, tuple(z[s] for s in SPALTEN))
+                del offen[teil.name]
+                gut += 1
+            finally:
+                os.close(fd)
+                part.unlink(missing_ok=True)
+    return gut, len(offen)
 
 
 def download_kopf(name: str) -> dict[str, str]:

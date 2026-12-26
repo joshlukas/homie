@@ -397,5 +397,78 @@ else: e.endgueltig("{k}")
         self.assertEqual(self.ein.original(k)[0].read_bytes(), b"verwaist")
 
 
+class Sicherung(unittest.IsolatedAsyncioTestCase):
+    """Sichern in einen Ordner und Zurückspielen in ein leeres Homie, mit den echten Befehlen."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.t = Path(self.tmp.name)
+        self.ziel = self.t / "ziel"
+        self.ziel.mkdir()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def homie(self, daten, befehl):
+        return ["env", f"HOMIE_DATA={self.t / daten}", sys.executable, "-m", "homie", befehl]
+
+    def lauf(self, *a, **k):
+        return subprocess.run([str(x) for x in a], cwd=Path(__file__).resolve().parent.parent, capture_output=True, **k)
+
+    def holen(self, daten="alt"):
+        r = self.lauf(sys.executable, "scripts/eingang-sicherung.py", "holen", self.ziel, "--", *self.homie(daten, "eingang-sichern"))
+        return r.returncode, r.stdout.decode()
+
+    async def test_sichern_und_zurueckspielen(self):
+        db = Datenbank(self.t / "alt" / "homie.sqlite")
+        ein = eingang.Eingang(db, self.t / "alt", 10 ** 8, 0, 0)
+        inhalt = {neu(): secrets.token_bytes(n) for n in (3, 70_000, 3_000_000)}
+        a, b, c = inhalt
+        for k, i in inhalt.items():
+            await ein.annehmen(Strom(i), k, "datei", name=f"Akte äöü {len(i)}.bin")
+        ein.papierkorb(b, True)
+        db.ausfuehren("UPDATE eingang SET weiter='beleg', weiter_stand='laeuft' WHERE id=?", (c,))
+        self.assertEqual(self.holen()[0], 0)
+        self.assertIn("0 neu, 3 schon da", self.holen()[1])
+        self.assertEqual({p.name: p.read_bytes() for p in (self.ziel / "dateien").glob("*/*/*")}, inhalt)
+        self.assertEqual([p.name for p in self.ziel.iterdir()].count("homie.sqlite"), 0)
+
+        # in Homie beschädigt oder verschwunden: die heile Kopie bleibt
+        pfad = lambda k: self.t / "alt" / "eingang" / db.eine("SELECT pfad FROM eingang WHERE id=?", (k,))["pfad"]
+        pfad(a).write_bytes(b"xyz")
+        ein.nachpruefen(aelter=-10)
+        self.assertEqual(self.holen()[0], 0)
+        # Kopie beschädigt (andere Größe): wird bemerkt und neu geholt
+        next((self.ziel / "dateien").glob(f"*/*/{c}")).write_bytes(b"kaputt")
+        self.assertIn("Kopie beschädigt", self.holen()[1])
+        self.assertEqual({p.name: p.read_bytes() for p in (self.ziel / "dateien").glob("*/*/*") if "." not in p.name}, inhalt)
+
+        # zurückspielen in ein leeres Homie, zweimal: beim zweiten Mal ist nichts mehr zu tun
+        archiv = self.lauf(sys.executable, "scripts/eingang-sicherung.py", "tar", self.ziel).stdout
+        for erwartet in ("3 übernommen, 0 nicht", "0 übernommen, 0 nicht"):
+            r = self.lauf(*self.homie("neu", "eingang-zurueckspielen"), input=archiv)
+            self.assertIn(erwartet, r.stdout.decode(), r.stderr.decode()[-300:])
+        ndb = Datenbank(self.t / "neu" / "homie.sqlite")
+        nein = eingang.Eingang(ndb, self.t / "neu", 10 ** 8, 0, 0)
+        self.assertEqual({k: nein.original(k)[0].read_bytes() for k in inhalt}, inhalt)
+        self.assertEqual({z["id"]: (z["titel"], z["geloescht"] > 0, z["weiter_stand"]) for z in ndb.alle("SELECT * FROM eingang")},
+                         {a: ("Akte äöü 3.bin", False, ""), b: ("Akte äöü 70000.bin", True, ""), c: ("Akte äöü 3000000.bin", False, "unklar")})
+        ndb.schliessen()
+
+        # endgültig gelöscht: verschwindet auch aus der Kopie; ein plötzlich leeres Homie löscht dagegen nichts
+        ein.endgueltig(b)
+        self.assertEqual(self.holen()[0], 0)
+        self.assertEqual({p.name for p in (self.ziel / "dateien").glob("*/*/*") if "." not in p.name}, {a, c})
+        r, text = self.holen("leer")
+        self.assertEqual((r, "bleibt wie sie ist" in text), (1, True))
+        self.assertEqual({p.name for p in (self.ziel / "dateien").glob("*/*/*") if "." not in p.name}, {a, c})
+        db.schliessen()
+
+    async def test_abbruch_beim_holen_wird_gemeldet(self):
+        for befehl in (["false"], ["sh", "-c", "head -c 700 /dev/urandom"], [sys.executable, "-c", "pass"]):
+            r = self.lauf(sys.executable, "scripts/eingang-sicherung.py", "holen", self.ziel, "--", *befehl)
+            self.assertEqual(r.returncode, 1, r.stdout)
+            self.assertFalse((self.ziel / "eingang.json").exists())
+
+
 if __name__ == "__main__":
     unittest.main()

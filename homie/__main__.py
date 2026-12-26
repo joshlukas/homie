@@ -5,6 +5,9 @@ Weitere Befehle (im Container: `docker exec -i homie python -m homie …`):
   einstellung ich NAME               Dein Name, so wie er bei den geteilten Ausgaben steht (für „du schuldest / du bekommst“).
   verbinden NAME FELD [FELD …]       Einen Dienst ohne Browser verbinden. Die Werte der Felder werden zeilenweise
         [--adresse URL]              von der Eingabe gelesen – nie als Argument, damit sie in keiner Befehlsliste stehen.
+  eingang-sichern                    Schreibt den Eingang als tar auf die Ausgabe (ohne Schlüssel und Konto). Kennungen, die der
+                                     Empfänger schon hat, stehen zeilenweise auf der Eingabe (siehe scripts/eingang-sicherung.py).
+  eingang-zurueckspielen             Liest so ein tar von der Eingabe und ergänzt, was hier fehlt. Danach Homie neu starten.
   yamtrack-helfer                    Der kleine Helfer, der Gesehenes in Yamtrack einträgt (eigener Dienst in der Stackdatei).
 """
 from __future__ import annotations
@@ -80,6 +83,17 @@ def main() -> int:
                                               (sys.argv[2], sys.argv[3][:60]))
         print("Gespeichert.")
         return 0
+    if befehl in ("eingang-sichern", "eingang-zurueckspielen"):
+        from . import eingang
+        db = Datenbank(einst.datenbank)
+        if befehl == "eingang-sichern":
+            zahl = eingang.sichern(db, einst.daten / "eingang", set(sys.stdin.read().split()), sys.stdout.buffer)
+            sys.stdout.buffer.flush()
+            print(f"{zahl} Originale übertragen.", file=sys.stderr)
+            return 0
+        gut, offen = eingang.zurueckspielen(db, eingang.Eingang(db, einst.daten, einst.eingang_max, einst.eingang_frei, 0), sys.stdin.buffer)
+        print(f"{gut} übernommen, {offen} nicht übernommen.")
+        return 1 if offen else 0
     if befehl == "yamtrack-helfer":
         import os
 
@@ -89,7 +103,7 @@ def main() -> int:
         web.run_app(yamtrack.helfer_app(), host="127.0.0.1", port=port, print=None, access_log=None)
         return 0
     if befehl != "start":
-        print("Unbekannter Befehl. Möglich: start, passwort-zuruecksetzen, verbinden, einstellung, yamtrack-helfer", file=sys.stderr)
+        print("Unbekannter Befehl. Möglich: start, passwort-zuruecksetzen, verbinden, einstellung, eingang-sichern, eingang-zurueckspielen, yamtrack-helfer", file=sys.stderr)
         return 2
     print(f"Homie {VERSION} – Datenordner {einst.daten}, Port {einst.port}", flush=True)
     web.run_app(app_bauen(einst), host=einst.bind, port=einst.port, print=None, access_log=None)

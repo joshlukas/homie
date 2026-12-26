@@ -139,7 +139,7 @@ Lege das Passwort gleich nach dem Start an: Bis dahin könnte es jeder in deinem
 | Volume `homie-daten` (im Container `/data`) | Alles Private: dein Konto (Passwort nur als scrypt-Prüfwert), Sitzungen, gefundene Dienste, eingetragene Schlüssel (AES-256-GCM-verschlüsselt) und der Hauptschlüssel dazu. Im Ordner `eingang` die abgelegten Originale, unverschlüsselt. Größte Datei `HOMIE_EINGANG_MAX_MB` (500), frei bleiben `HOMIE_EINGANG_FREI_GB` (5). |
 | Dein Gerät | Was du abgelegt hast, bis Homie es als gespeichert bestätigt. |
 
-Eine Sicherung von Homie ist eine Sicherung dieses Volumes. Wer das Volume samt Hauptschlüssel-Datei kopiert, kann die Schlüssel lesen – wer das trennen will, setzt `HOMIE_MASTER_KEY` (siehe `.env.example`).
+Eine Sicherung von Homie ist eine Sicherung dieses Volumes. Nur den Eingang, ohne Schlüssel und Konto, holt `scripts/eingang-sicherung.py` auf einen anderen Rechner und prüft dabei jede Datei; zurück geht es mit `python -m homie eingang-zurueckspielen`. Wer das Volume samt Hauptschlüssel-Datei kopiert, kann die Schlüssel lesen – wer das trennen will, setzt `HOMIE_MASTER_KEY` (siehe `.env.example`).
 
 ## Der Stack
 
