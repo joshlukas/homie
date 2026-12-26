@@ -19,7 +19,7 @@ import jinja2
 from aiohttp import web
 from yarl import URL
 
-from . import agenten, assistent, ausfuehren, bildtag, dokumente, gedaechtnis, gesundheit, guide, katalog, lage, meintag, module, plaene, proxmox, verbinden, yamtrack
+from . import agenten, assistent, ausfuehren, bildtag, dokumente, eingang, gedaechtnis, gesundheit, guide, katalog, lage, meintag, module, plaene, proxmox, verbinden, yamtrack
 from .ablage import Ablage
 from .anmeldung import COOKIE, MIN_LAENGE, Anmeldung, passwort_maengel
 from .config import PAKET, VERSION, Einstellungen
@@ -46,6 +46,7 @@ K_SITZUNG = web.RequestKey("sitzung", object)
 K_AGENT = web.RequestKey("agent", str)
 K_LAUF = web.AppKey("lauf", dict)
 K_LAGE = web.AppKey("lage", lage.Lage)
+K_EINGANG = web.AppKey("eingang", eingang.Eingang)
 K_MARKEN = web.AppKey("marken", dict)       # kurzlebige Marken für den Rahmen mit dem eigenen Plan: Marke → gültig bis
 K_BRIEFE = web.AppKey("briefe", dict)       # Bremse für den Briefkasten der Gesundheits-App: Absender → Zeitpunkte
 BRIEFKASTEN = "/api/health-webhook"
@@ -834,6 +835,64 @@ async def aufnahme_senden(request: web.Request) -> web.Response:
     return web.json_response({"ok": True, "name": name})
 
 
+async def api_eingang(request: web.Request) -> web.Response:
+    try:
+        vor = max(0, int(request.query.get("vor", "0")))
+    except ValueError:
+        vor = 0
+    return web.json_response(await asyncio.to_thread(request.app[K_EINGANG].liste, request.query.get("papierkorb") == "1", min(vor, 2 ** 53)))
+
+
+async def api_eingang_annehmen(request: web.Request) -> web.Response:
+    """Ein Element je Aufruf, Inhalt als Rohdaten. Die Angaben dazu stehen in den Kopfzeilen X-Eingang-…"""
+    kopf = lambda n: request.headers.get(f"X-Eingang-{n}", "")
+    try:
+        groesse = int(kopf("Groesse")) if kopf("Groesse") else request.content_length
+        antwort = await request.app[K_EINGANG].annehmen(request.content, kopf("Id"), kopf("Art"), kopf("Quelle"), eingang.name_lesen(kopf("Name")),
+                                                        kopf("Mime"), groesse, kopf("Sha256"))
+    except ValueError:
+        return web.json_response({"ok": False, "fehler": "Ungültige Anfrage."}, status=400)
+    except eingang.EingangFehler as e:
+        antwort = web.json_response({"ok": False, "fehler": str(e)}, status=e.status)
+        antwort.force_close()        # der Rest des Inhalts wird nicht mehr gelesen
+        return antwort
+    return web.json_response(antwort)
+
+
+async def api_eingang_aendern(request: web.Request) -> web.Response:
+    kennung, was, ein = request.match_info["id"], request.match_info["was"], request.app[K_EINGANG]
+    if was == "endgueltig":
+        gut = await asyncio.to_thread(ein.endgueltig, kennung)
+    else:
+        gut = await asyncio.to_thread(ein.papierkorb, kennung, was == "loeschen")
+    return web.json_response({"ok": True} if gut else {"ok": False, "fehler": "Das gibt es hier nicht mehr."}, status=200 if gut else 404)
+
+
+async def eingang_original(request: web.Request) -> web.StreamResponse:
+    fund = await asyncio.to_thread(request.app[K_EINGANG].original, request.match_info["id"])
+    if fund is None:
+        raise web.HTTPNotFound()
+    return web.FileResponse(fund[0], headers=eingang.download_kopf(fund[1]))
+
+
+async def _eingang_betreuen(app: web.Application):
+    """Räumt beim Start auf und vergleicht danach stündlich einige Dateien mit ihrer Prüfsumme."""
+    ein = app[K_EINGANG]
+    await asyncio.to_thread(ein.aufraeumen)
+
+    async def runde() -> None:
+        while True:
+            await asyncio.sleep(3600)
+            try:
+                await asyncio.to_thread(ein.nachpruefen)
+            except Exception as e:  # eine misslungene Runde darf die nächste nicht verhindern
+                print(f"Eingang: Nachprüfung gescheitert ({type(e).__name__})", flush=True)
+    aufgabe = asyncio.create_task(runde())
+    yield
+    aufgabe.cancel()
+    await asyncio.gather(aufgabe, return_exceptions=True)
+
+
 def _gedaechtnis(request: web.Request) -> tuple[str, str] | None:
     """Adresse und Schlüssel des Gedächtnisses, wenn das Modul aktiv ist."""
     aktiv = any(s.aktiv and s.modul.id == "gedaechtnis" for s in module.stand(request.app[K_DB], request.app[K_ABLAGE]))
@@ -1220,6 +1279,8 @@ def app_bauen(einst: Einstellungen, erkundung_ziele: list[str] | None = None, er
     app[K_STAND] = _static_stand()
     app[K_MARKEN] = {}
     app[K_LAGE] = lage.Lage(app[K_DB])
+    app[K_EINGANG] = eingang.Eingang(db, einst.daten, einst.eingang_max, einst.eingang_frei, min(einst.eingang_frei, 1024 ** 3))
+    app.cleanup_ctx.append(_eingang_betreuen)
     plaene.unterbrochene_markieren(db)
     app[K_JINJA] = jinja2.Environment(
         loader=jinja2.FileSystemLoader(PAKET / "templates"), autoescape=True, trim_blocks=True, lstrip_blocks=True
@@ -1275,6 +1336,10 @@ def app_bauen(einst: Einstellungen, erkundung_ziele: list[str] | None = None, er
         web.get("/agent/plaene", agent_plaene),
         web.post("/agent/plaene", agent_plan_vorschlagen),
         web.post("/m/aufnahme/senden", aufnahme_senden),
+        web.get("/api/eingang", api_eingang),
+        web.post("/api/eingang", api_eingang_annehmen),
+        web.post("/api/eingang/{id:[0-9a-f-]{36}}/{was:loeschen|wiederherstellen|endgueltig}", api_eingang_aendern),
+        web.get("/eingang/{id:[0-9a-f-]{36}}/original", eingang_original),
         web.post("/m/gedaechtnis/frage", gedaechtnis_frage),
         web.post("/m/gedaechtnis/notiz", gedaechtnis_notiz),
         web.get("/m/dokumente/vorschau/{nr:\\d+}", dokument_vorschau),

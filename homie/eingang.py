@@ -1,0 +1,304 @@
+"""Eingang: nimmt Texte, Links und Dateien an und bewahrt das Original unverändert auf. Keine KI, kein Abruf von Links.
+
+Ein Element gilt erst als gespeichert, wenn Datei und Eintrag auf der Platte sind und die Datei nach dem Schreiben
+noch einmal gelesen wurde. Reihenfolge: .part schreiben → Eintrag „uebertragung“ → an den Platz legen → „gespeichert“.
+Bricht das irgendwo ab, räumt der nächste Start auf (aufraeumen), ohne Fertiges zu verlieren.
+
+Zustände: uebertragung | gespeichert | fehler | loeschen | endgueltig. Im Papierkorb liegt, was „geloescht“ > 0 hat."""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import os
+import re
+import secrets
+import shutil
+import threading
+import time
+import unicodedata
+from pathlib import Path
+from urllib.parse import quote, unquote, urlsplit
+
+from .db import Datenbank
+
+UUID4 = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
+SHA = re.compile(r"[0-9a-f]{64}")
+MIME = re.compile(r"[a-z0-9][a-z0-9.+-]{0,60}/[a-z0-9][a-z0-9.+-]{0,100}")
+ARTEN = ("text", "link", "datei")
+QUELLEN = ("teilen", "ziehen", "einfuegen", "auswahl")
+KLEIN = 1024 * 1024                  # Text bis zu dieser Größe darf auch noch auf eine fast volle Platte
+GLEICHZEITIG = 3
+STILLSTAND = 60                      # Sekunden ohne neue Daten, dann wird abgebrochen
+FEHLT, VERAENDERT = "Die Datei fehlt auf dem Server.", "Die Datei hat sich auf dem Server verändert."
+
+
+class EingangFehler(Exception):
+    def __init__(self, status: int, text: str):
+        super().__init__(text)
+        self.status = status
+
+
+def sauberer_name(roh: str) -> str:
+    """Dateiname nur zum Anzeigen und Herunterladen: ohne Steuer- und Richtungszeichen, ohne Pfad. Gespeichert wird unter der Kennung."""
+    name = "".join(z for z in roh if unicodedata.category(z) not in ("Cc", "Cf", "Cs", "Zl", "Zp"))
+    name = re.split(r"[/\\]", name)[-1].strip().strip(".").strip()
+    if len(name) > 180:
+        stamm, punkt, endung = name.rpartition(".")
+        name = f"{stamm[:180 - len(endung) - 1]}.{endung}" if punkt and len(endung) <= 12 else name[:180]
+    return name
+
+
+def ist_link(text: str) -> bool:
+    text = text.strip()
+    if not re.fullmatch(r"https?://\S{1,4000}", text, re.I):
+        return False
+    try:
+        return bool(urlsplit(text).hostname)
+    except ValueError:
+        return False
+
+
+def _hash(pfad: Path, frisch: bool = False) -> str:
+    h = hashlib.sha256()
+    with open(pfad, "rb") as f:
+        if frisch:                   # nicht aus dem Zwischenspeicher dieses Rechners, sondern neu von der Platte
+            os.posix_fadvise(f.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+        while stueck := f.read(1024 * 1024):
+            h.update(stueck)
+    return h.hexdigest()
+
+
+def _stimmt(pfad: Path, soll: str) -> bool:
+    """Zweimal lesen, bevor eine Datei als beschädigt gilt: Auch ein Lesefehler kann eine Abweichung vortäuschen."""
+    return any(_hash(pfad, frisch=True) == soll for _ in range(2))
+
+
+def _ordner_sichern(ordner: Path) -> None:
+    fd = os.open(ordner, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+class Eingang:
+    def __init__(self, db: Datenbank, daten: Path, max_datei: int, frei: int, frei_klein: int):
+        self.db, self.wurzel, self.tmp = db, daten / "eingang", daten / "eingang" / "tmp"
+        self.max_datei, self.frei, self.frei_klein = max_datei, frei, frei_klein
+        self._sperre = threading.Lock()          # Ablegen, Löschen und Wiederherstellen laufen nacheinander
+        self._offen = 0
+
+    # ---------- Annehmen ----------
+    def _platz(self, art: str, geschrieben: int, noch: int) -> None:
+        klein = art != "datei" and geschrieben + noch <= KLEIN
+        if shutil.disk_usage(self.tmp).free - noch < (self.frei_klein if klein else self.frei):
+            raise EingangFehler(507, "Auf dem Server ist nicht genug Platz frei.")
+
+    def _part_oeffnen(self) -> tuple[Path, int]:
+        self.tmp.mkdir(parents=True, exist_ok=True, mode=0o700)
+        pfad = self.tmp / f"{secrets.token_hex(16)}.part"
+        return pfad, os.open(pfad, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+
+    async def annehmen(self, inhalt, kennung: str, art: str, quelle: str = "", name: str = "", mime: str = "",
+                       groesse: int | None = None, sha256: str = "") -> dict:
+        """inhalt: Datenstrom mit readany() (aiohttp). Liefert die Antwort für den Absender oder wirft EingangFehler."""
+        if not UUID4.fullmatch(kennung) or art not in ARTEN or (sha256 and not SHA.fullmatch(sha256)) or (groesse is not None and groesse < 0):
+            raise EingangFehler(400, "Ungültige Anfrage.")
+        if (groesse or 0) > self.max_datei:
+            raise EingangFehler(413, f"Homie nimmt höchstens {self.max_datei // 1024 ** 2} MB je Datei an.")
+        if self._offen >= GLEICHZEITIG:
+            raise EingangFehler(503, "Es laufen schon mehrere Übertragungen. Gleich noch einmal versuchen.")
+        self._offen += 1
+        part, fd = None, -1
+        try:
+            part, fd = await asyncio.to_thread(self._part_oeffnen)
+            await asyncio.to_thread(self._platz, art, 0, groesse or 0)
+            h, zahl, geprueft = hashlib.sha256(), 0, 0
+            while True:
+                try:
+                    stueck = await asyncio.wait_for(inhalt.readany(), STILLSTAND)
+                except asyncio.TimeoutError:
+                    raise EingangFehler(408, "Die Übertragung ist stehen geblieben.") from None
+                if not stueck:
+                    break
+                zahl += len(stueck)
+                if zahl > self.max_datei:
+                    raise EingangFehler(413, f"Homie nimmt höchstens {self.max_datei // 1024 ** 2} MB je Datei an.")
+                if zahl - geprueft >= 8 * KLEIN:
+                    geprueft = zahl
+                    await asyncio.to_thread(self._platz, art, zahl, 0)
+                await asyncio.to_thread(self._schreiben, fd, stueck, h)
+            if zahl == 0:
+                raise EingangFehler(400, "Es kam kein Inhalt an.")
+            if (groesse is not None and zahl != groesse) or (sha256 and h.hexdigest() != sha256):
+                raise EingangFehler(422, "Der Inhalt kam nicht vollständig oder verändert an.")
+            zeile = {"id": kennung, "art": art, "dateiname": sauberer_name(name), "mime": mime.lower() if MIME.fullmatch(mime.lower()) else "",
+                     "groesse": zahl, "sha256": h.hexdigest(), "quelle": quelle if quelle in QUELLEN else ""}
+            return await asyncio.to_thread(self._ablegen, part, fd, zeile)
+        except OSError as e:
+            if e.errno in (28, 122):             # Platte oder Kontingent voll
+                raise EingangFehler(507, "Auf dem Server ist nicht genug Platz frei.") from e
+            raise
+        finally:
+            self._offen -= 1
+            if fd >= 0:
+                os.close(fd)
+            if part is not None:
+                part.unlink(missing_ok=True)
+
+    @staticmethod
+    def _schreiben(fd: int, stueck: bytes, h) -> None:
+        h.update(stueck)
+        rest = memoryview(stueck)
+        while rest:
+            rest = rest[os.write(fd, rest):]
+
+    @staticmethod
+    def _beschreiben(part: Path, z: dict) -> None:
+        """Titel und kurze Vorschau. Ein „Link“, der keiner ist, wird als Text geführt."""
+        z["titel"], z["vorschau"] = z["dateiname"] or "Datei ohne Namen", ""
+        if z["art"] == "datei":
+            return
+        with open(part, "rb") as f:
+            text = f.read(64 * 1024).decode("utf-8", "replace")
+        z["art"] = "link" if z["groesse"] <= 8192 and ist_link(text) else "text"
+        sauber = "".join(c if c in "\n\t" or unicodedata.category(c) not in ("Cc", "Cf", "Cs") else " " for c in text).strip()
+        z["titel"] = z["dateiname"] or next((t.strip() for t in sauber.splitlines() if t.strip()), "Text")[:160]
+        z["vorschau"] = sauber[:4000] if z["art"] == "link" else sauber[:400]
+        z["dateiname"] = ""
+
+    def _ablegen(self, part: Path, fd: int, z: dict) -> dict:
+        os.fsync(fd)
+        with self._sperre:
+            alt = self.db.eine("SELECT * FROM eingang WHERE id=?", (z["id"],))
+            if alt is not None:
+                if alt["sha256"] != z["sha256"]:
+                    raise EingangFehler(409, "Unter dieser Kennung liegt schon etwas anderes.")
+                if alt["zustand"] in ("loeschen", "endgueltig"):
+                    return {"ok": True, "id": z["id"], "geloescht": True}
+                if alt["zustand"] == "gespeichert" and (self.wurzel / alt["pfad"]).is_file():
+                    return {"ok": True, "id": z["id"]}
+                # Datei fehlt oder ist beschädigt und kommt gerade heil noch einmal: den Platz neu belegen
+                self.db.ausfuehren("UPDATE eingang SET zustand='uebertragung' WHERE id=?", (z["id"],))
+                pfad = alt["pfad"]
+                (self.wurzel / pfad).unlink(missing_ok=True)
+            else:
+                self._beschreiben(part, z)
+                pfad = time.strftime("%Y/%m/", time.gmtime()) + z["id"]
+                self.db.ausfuehren(
+                    "INSERT INTO eingang (id, art, titel, vorschau, dateiname, mime, groesse, sha256, quelle, pfad, angelegt, zustand) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,'uebertragung')",
+                    (z["id"], z["art"], z["titel"], z["vorschau"], z["dateiname"], z["mime"], z["groesse"], z["sha256"], z["quelle"], pfad, int(time.time())))
+            ziel = self.wurzel / pfad
+            try:
+                ziel.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+                os.link(part, ziel)              # schlägt fehl, statt etwas zu überschreiben
+                part.unlink()
+                for ordner in (ziel.parent, ziel.parent.parent, self.wurzel, self.wurzel.parent):
+                    _ordner_sichern(ordner)
+                if not _stimmt(ziel, z["sha256"]):
+                    ziel.unlink()
+                    raise EingangFehler(500, "Der Server hat die Datei nicht fehlerfrei gespeichert. Bitte noch einmal senden.")
+            except BaseException:
+                if not ziel.exists():
+                    if alt is None:
+                        self.db.ausfuehren("DELETE FROM eingang WHERE id=?", (z["id"],))
+                    else:
+                        self.db.ausfuehren("UPDATE eingang SET zustand='fehler', fehler=? WHERE id=?", (FEHLT, z["id"]))
+                raise
+            self.db.ausfuehren("UPDATE eingang SET zustand='gespeichert', fehler='', geprueft=? WHERE id=?", (int(time.time()), z["id"]))
+            return {"ok": True, "id": z["id"]}
+
+    # ---------- Zeigen ----------
+    def liste(self, papierkorb: bool = False, vor: int = 0, anzahl: int = 50) -> dict:
+        zeilen = self.db.alle(
+            "SELECT e.rowid AS nr, e.*, (SELECT MIN(d.angelegt) FROM eingang d WHERE d.sha256=e.sha256 AND d.rowid<e.rowid AND d.zustand='gespeichert') AS schon_am "
+            f"FROM eingang e WHERE e.zustand IN ('gespeichert','fehler') AND e.geloescht {'>' if papierkorb else '='} 0 AND (?=0 OR e.rowid<?) "
+            "ORDER BY e.rowid DESC LIMIT ?", (vor, vor, anzahl + 1))
+        felder = ("nr", "id", "art", "titel", "vorschau", "mime", "groesse", "quelle", "angelegt", "zustand", "fehler", "geloescht", "schon_am")
+        return {"eintraege": [{f: z[f] for f in felder} for z in zeilen[:anzahl]], "weitere": len(zeilen) > anzahl,
+                "papierkorb": self.db.eine("SELECT COUNT(*) AS n FROM eingang WHERE zustand IN ('gespeichert','fehler') AND geloescht>0")["n"],
+                "grenzen": {"datei": self.max_datei}}
+
+    def original(self, kennung: str) -> tuple[Path, str] | None:
+        """Datei und Name zum Herunterladen – auch aus dem Papierkorb und auch, wenn sie als beschädigt gilt."""
+        z = self.db.eine("SELECT * FROM eingang WHERE id=? AND zustand IN ('gespeichert','fehler')", (kennung,)) if UUID4.fullmatch(kennung) else None
+        if z is None or not (self.wurzel / z["pfad"]).is_file():
+            return None
+        return self.wurzel / z["pfad"], z["dateiname"] or (f"{sauberer_name(z['titel'])[:60] or 'Text'}.txt" if z["art"] != "datei" else "Datei")
+
+    # ---------- Löschen ----------
+    def papierkorb(self, kennung: str, hinein: bool) -> bool:
+        with self._sperre:
+            return self.db.ausfuehren("UPDATE eingang SET geloescht=? WHERE id=? AND zustand IN ('gespeichert','fehler')",
+                                      (int(time.time()) if hinein else 0, kennung)).rowcount == 1
+
+    def endgueltig(self, kennung: str) -> bool:
+        """Nur aus dem Papierkorb. Es bleiben Kennung, Prüfsumme und Zeit, damit ein spätes erneutes Senden nichts zurückbringt."""
+        with self._sperre:
+            if self.db.ausfuehren("UPDATE eingang SET zustand='loeschen' WHERE id=? AND geloescht>0 AND zustand IN ('gespeichert','fehler')", (kennung,)).rowcount != 1:
+                return False
+            self._fertig_loeschen(self.db.eine("SELECT * FROM eingang WHERE id=?", (kennung,)))
+            return True
+
+    def _fertig_loeschen(self, z) -> None:
+        ziel = self.wurzel / z["pfad"]
+        ziel.unlink(missing_ok=True)
+        if ziel.parent.is_dir():
+            _ordner_sichern(ziel.parent)
+        self.db.ausfuehren("UPDATE eingang SET zustand='endgueltig', art='', titel='', vorschau='', dateiname='', mime='', groesse=0, quelle='', pfad='', fehler='' WHERE id=?", (z["id"],))
+
+    # ---------- Aufräumen und Nachprüfen ----------
+    def aufraeumen(self) -> None:
+        """Beim Start: halbe Übertragungen beenden oder verwerfen, fehlende und namenlose Dateien sichtbar machen."""
+        with self._sperre:
+            self.tmp.mkdir(parents=True, exist_ok=True, mode=0o700)
+            for rest in self.tmp.glob("*.part"):
+                rest.unlink(missing_ok=True)
+            for z in self.db.alle("SELECT * FROM eingang WHERE zustand!='endgueltig'"):
+                ziel = self.wurzel / z["pfad"]
+                da = ziel.is_file()
+                if z["zustand"] == "loeschen":
+                    self._fertig_loeschen(z)
+                elif z["zustand"] == "uebertragung" and not da:
+                    self.db.ausfuehren("DELETE FROM eingang WHERE id=?", (z["id"],))
+                elif z["zustand"] == "uebertragung":
+                    self._stand(z["id"], "" if _stimmt(ziel, z["sha256"]) else VERAENDERT)
+                elif not da and z["fehler"] != FEHLT:
+                    self._stand(z["id"], FEHLT)
+                elif da and z["fehler"] == FEHLT:
+                    self._stand(z["id"], "" if _stimmt(ziel, z["sha256"]) else VERAENDERT)
+            for datei in self.wurzel.glob("[0-9][0-9][0-9][0-9]/[0-9][0-9]/*"):
+                if datei.is_symlink() or not datei.is_file() or not UUID4.fullmatch(datei.name) or self.db.eine("SELECT 1 FROM eingang WHERE id=?", (datei.name,)):
+                    continue
+                s = datei.stat()
+                self.db.ausfuehren("INSERT INTO eingang (id, art, titel, groesse, sha256, pfad, angelegt, zustand, geprueft) VALUES (?,'datei','Ohne Angaben',?,?,?,?,'gespeichert',?)",
+                                   (datei.name, s.st_size, _hash(datei), str(datei.relative_to(self.wurzel)), int(s.st_mtime), int(time.time())))
+
+    def _stand(self, kennung: str, fehler: str) -> None:
+        self.db.ausfuehren("UPDATE eingang SET zustand=?, fehler=?, geprueft=? WHERE id=? AND zustand IN ('uebertragung','gespeichert','fehler')",
+                           ("fehler" if fehler else "gespeichert", fehler, int(time.time()), kennung))
+
+    def nachpruefen(self, aelter: int = 7 * 86400, anzahl: int = 20) -> int:
+        """Vergleicht die am längsten nicht geprüften Dateien mit ihrer Prüfsumme. Meldet nur, ändert und löscht keine Datei."""
+        zeilen = self.db.alle("SELECT * FROM eingang WHERE zustand IN ('gespeichert','fehler') AND geprueft<? ORDER BY geprueft LIMIT ?", (int(time.time()) - aelter, anzahl))
+        for z in zeilen:
+            try:
+                fehler = "" if _stimmt(self.wurzel / z["pfad"], z["sha256"]) else VERAENDERT
+            except FileNotFoundError:
+                fehler = FEHLT
+            except OSError:
+                fehler = "Die Datei lässt sich gerade nicht lesen."
+            with self._sperre:
+                self._stand(z["id"], fehler)
+        return len(zeilen)
+
+
+def download_kopf(name: str) -> dict[str, str]:
+    """Immer herunterladen, nie im Browser ausführen – auch HTML und SVG nicht."""
+    return {"Content-Type": "application/octet-stream", "Content-Disposition": f"attachment; filename=\"download\"; filename*=UTF-8''{quote(name, safe='')}",
+            "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox; default-src 'none'", "Cache-Control": "private, no-store"}
+
+
+def name_lesen(roh: str) -> str:
+    return unquote(roh[:2000], errors="replace")

@@ -29,6 +29,8 @@ class Einstellungen:
     yamtrack_helfer: str = ""   # Adresse des Helfers, der Gesehenes in Yamtrack einträgt ("" = aus)
     gedaechtnis: str = ""       # Adresse des Gedächtnis-Dienstes ("" = derselbe Rechner wie der Notiz-Assistent, Port 8097)
     bilder: Path = Path("/bilder")   # Ordner für das „Bild des Tages“ (freiwillig; leer oder fehlend = kein Bild)
+    eingang_max: int = 500 * 1024 ** 2        # größte Datei im Eingang
+    eingang_frei: int = 5 * 1024 ** 3         # so viel bleibt auf der Platte frei; kleine Texte dürfen bis 1 GB heran
     proxys: tuple = ()          # Netze des eigenen Reverse Proxys: nur deren X-Forwarded-For wird geglaubt (siehe _proxys)
 
     @property
@@ -68,6 +70,8 @@ def laden(umgebung: dict[str, str] | None = None) -> Einstellungen:
         yamtrack=u.get("HOMIE_YAMTRACK_DB", "/yamtrack/db.sqlite3"),
         bilder=Path(u.get("HOMIE_BILDER", "/bilder")),
         gedaechtnis=u.get("HOMIE_GEDAECHTNIS_URL", "").strip().rstrip("/"),
+        eingang_max=int(u.get("HOMIE_EINGANG_MAX_MB", "500")) * 1024 ** 2,
+        eingang_frei=int(u.get("HOMIE_EINGANG_FREI_GB", "5")) * 1024 ** 3,
         proxys=_proxys(u.get("HOMIE_PROXY", "")),
         yamtrack_helfer=u.get("HOMIE_YAMTRACK_URL", "http://127.0.0.1:23751").strip().rstrip("/") if _an(u.get("HOMIE_YAMTRACK_SCHREIBEN"), False) else "",
     )

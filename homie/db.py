@@ -66,6 +66,24 @@ CREATE TABLE IF NOT EXISTS agent (              -- Schlüssel für helfende Agen
     angelegt INTEGER NOT NULL,
     zuletzt INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS eingang (            -- abgelegte Texte, Links und Dateien; die Originale liegen im Ordner „eingang“
+    id TEXT PRIMARY KEY,                        -- UUID vom Absender: erneutes Senden legt nichts doppelt an
+    art TEXT NOT NULL,                          -- text | link | datei
+    titel TEXT NOT NULL DEFAULT '',
+    vorschau TEXT NOT NULL DEFAULT '',
+    dateiname TEXT NOT NULL DEFAULT '',
+    mime TEXT NOT NULL DEFAULT '',              -- Angabe des Absenders, nur zur Anzeige
+    groesse INTEGER NOT NULL DEFAULT 0,
+    sha256 TEXT NOT NULL,
+    quelle TEXT NOT NULL DEFAULT '',
+    pfad TEXT NOT NULL DEFAULT '',              -- unterhalb von „eingang“
+    angelegt INTEGER NOT NULL,
+    zustand TEXT NOT NULL,                      -- siehe eingang.py
+    fehler TEXT NOT NULL DEFAULT '',
+    geloescht INTEGER NOT NULL DEFAULT 0,       -- im Papierkorb seit
+    geprueft INTEGER NOT NULL DEFAULT 0         -- Prüfsumme zuletzt verglichen
+);
+CREATE INDEX IF NOT EXISTS eingang_sha ON eingang(sha256);
 CREATE TABLE IF NOT EXISTS ablage (
     name TEXT PRIMARY KEY,             -- z. B. dienst:3:token
     nonce BLOB NOT NULL,
@@ -88,6 +106,7 @@ class Datenbank:
         self._c = sqlite3.connect(pfad, check_same_thread=False, isolation_level=None)
         self._c.row_factory = sqlite3.Row
         self._c.execute("PRAGMA journal_mode=WAL")
+        self._c.execute("PRAGMA synchronous=FULL")      # was als gespeichert gemeldet wird, übersteht auch einen Stromausfall
         self._c.execute("PRAGMA foreign_keys=ON")
         self._c.executescript(SCHEMA)
         # Spalten, die später dazukamen – bestehende Installationen bekommen sie nachgereicht.
