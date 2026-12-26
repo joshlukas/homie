@@ -64,6 +64,7 @@ def _eintraege():
         (0, 7, 40, "essen", "Beim Bäcker zwei Brötchen und einen Kaffee geholt.", {"titel": "Bäcker", "betrag_eur": 4.3, "cospend": "eingetragen: Bäcker 4,30 €, Lebensmittel"}),
         (0, 12, 15, "aufgabe", "Winterreifen-Termin in der Werkstatt ausmachen", {"faellig": tag(-4)}),
         (0, 12, 15, "erinnerung", "Geschenk für Mias Geburtstag besorgen", {"titel": ""}),
+        (6, 8, 30, "aufgabe", "Altglas zum Container bringen", {"faellig": tag(2)}),
         (0, 18, 5, "sport", "45 Minuten auf dem Crosstrainer", {"titel": "Crosstrainer", "dauer_min": 45, "training_tag": tag(0)}),
         (1, 9, 10, "termin", "Schornsteinfeger", {"datum": tag(-5), "uhrzeit": "10:00", "ort": ""}),
         (1, 20, 30, "medien", "Zwei Folgen von „Nordlicht“ geschaut.", {"titel": "Nordlicht", "yamtrack": "verbucht: Nordlicht S01E05, S01E06"}),

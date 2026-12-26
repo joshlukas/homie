@@ -60,6 +60,7 @@ class _Guide:
         self.agenda: list[dict] = []
         self.eintraege = d.get("eintraege") or []
         self.termin_fragen: list[dict] = []      # eingesprochen, nicht im Kalender, noch nicht abgehakt
+        self.aufgaben_fragen: list[dict] = []    # überfällige Aufgaben: erledigt oder verwerfen?
         self.kontingent: dict | None = None      # die eine Zahl oben auf „Heute“
 
     def sag(self, bereich: str, ton: str, text: str, ziel: str = "") -> None:
@@ -116,19 +117,24 @@ class _Guide:
         ueber, faellig, offen = [], [], []
         for e in self.typ("aufgabe"):
             f, notiert = _datum((e.get("daten") or {}).get("faellig")), _datum(e.get("tag"))
+            if (e.get("daten") or {}).get("erledigt") or (e.get("daten") or {}).get("verworfen"):
+                continue                                    # abgehakt oder verworfen
+            nr = str(e.get("id") or "")
             if f and f < heute - dt.timedelta(days=14):
                 continue                                    # längst vorbei: kein Fall mehr für heute
             if f is None and notiert and notiert < heute - dt.timedelta(days=7):
                 continue
             if f and f < heute:
                 ueber.append(e)
-                self.agenda.append({"tag": heute.isoformat(), "wann": "", "titel": e.get("text") or "", "art": "aufgabe", "zusatz": f"überfällig seit {_tagwort(f, heute)}", "dringend": True})
+                self.agenda.append({"tag": heute.isoformat(), "wann": "", "titel": e.get("text") or "", "art": "aufgabe", "zusatz": f"überfällig seit {_tagwort(f, heute)}", "dringend": True, "id": nr})
+                if nr:
+                    self.aufgaben_fragen.append({"id": nr, "titel": e.get("text") or "Aufgabe", "faellig": f.isoformat()})
             elif f and f <= heute + dt.timedelta(days=VORAUS):
                 (faellig if f == heute else offen).append(e)
-                self.agenda.append({"tag": f.isoformat(), "wann": "", "titel": e.get("text") or "", "art": "aufgabe", "zusatz": "Aufgabe"})
+                self.agenda.append({"tag": f.isoformat(), "wann": "", "titel": e.get("text") or "", "art": "aufgabe", "zusatz": "Aufgabe", "id": nr})
             else:
                 offen.append(e)
-                self.agenda.append({"tag": "", "wann": "", "titel": e.get("text") or "", "art": "aufgabe", "zusatz": f"bis {_tagwort(f, heute)}" if f else "ohne Datum"})
+                self.agenda.append({"tag": "", "wann": "", "titel": e.get("text") or "", "art": "aufgabe", "zusatz": f"bis {_tagwort(f, heute)}" if f else "ohne Datum", "id": nr})
         self.aufgaben_zahl = len(ueber) + len(faellig) + len(offen)
         if ueber:
             self.sag("Heute", "kritisch", f"[[{len(ueber)} {'Aufgabe ist' if len(ueber) == 1 else 'Aufgaben sind'} überfällig]]: {_liste([e.get('text') or '' for e in ueber])}.", "agenda")
@@ -412,7 +418,7 @@ class _Guide:
         self.agenda.sort(key=lambda a: (a["tag"] == "", a["tag"], not a.get("dringend"), a["wann"] or "99"))
         # „Heute“ zeigt nur, was Aufmerksamkeit braucht. Körper steht dort als eine Zeile, Veränderungen und Tipps sind kein Alarm.
         wichtig = [h for h in self.hinweise if h["ton"] in ("kritisch", "achtung") and h["bereich"] in ("Heute", "Geld", "Offen")]
-        return {"geld": self.kontingent, "termin_fragen": self.termin_fragen, "wichtig": wichtig[:3], "datum": self.heute.isoformat(), "wochentag": WOCHENTAGE[self.heute.weekday()], "kopf": self.kopf(), "ampeln": self.ampeln,
+        return {"geld": self.kontingent, "termin_fragen": self.termin_fragen, "aufgaben_fragen": self.aufgaben_fragen, "wichtig": wichtig[:3], "datum": self.heute.isoformat(), "wochentag": WOCHENTAGE[self.heute.weekday()], "kopf": self.kopf(), "ampeln": self.ampeln,
                 "hinweise": self.hinweise, "agenda": self.agenda, "ruhig": self.ruhig, "entscheidungen": self.entscheidungen}
 
 

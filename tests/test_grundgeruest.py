@@ -197,7 +197,9 @@ class Tagesguide(unittest.TestCase):
         termin = lambda tag, uhr, titel: {"titel": titel, "beginn": f"{tag}T{uhr}:00+01:00", "ganztags": False, "ort": ""}
         g = self.guide(kalender={"termine": [termin("2026-11-26", "08:30", "Zahnarzt"), termin("2026-11-27", "18:00", "Kino"), termin("2026-12-20", "10:00", "weit weg")]},
                        gesundheit={"tage": [], "aktuell": {}, "training_alle": [{"tag": "2026-11-23"}, {"tag": "2026-11-17"}, {"tag": "2026-11-18"}, {"tag": "2026-11-20"}]},
-                       eintraege=[{"typ": "aufgabe", "tag": "2026-11-20", "text": "Steuer abgeben", "daten": {"faellig": "2026-11-23"}},
+                       eintraege=[{"id": 7, "typ": "aufgabe", "tag": "2026-11-20", "text": "Steuer abgeben", "daten": {"faellig": "2026-11-23"}},
+                                  {"id": 8, "typ": "aufgabe", "tag": "2026-11-20", "text": "abgehakt", "daten": {"faellig": "2026-11-23", "erledigt": "2026-11-24"}},
+                                  {"id": 9, "typ": "aufgabe", "tag": "2026-11-20", "text": "verworfen", "daten": {"faellig": "2026-11-26", "verworfen": "2026-11-24"}},
                                   {"typ": "aufgabe", "tag": "2026-10-01", "text": "uralt", "daten": {"faellig": "2026-10-02"}},
                                   {"typ": "termin", "tag": "2026-11-24", "text": "Friseur", "daten": {"datum": "2026-11-28", "uhrzeit": "11:00"}}])
         t = self.texte(g)
@@ -210,6 +212,9 @@ class Tagesguide(unittest.TestCase):
         self.assertEqual([(a["tag"], a["titel"]) for a in g["agenda"]],
                          [("2026-11-25", "Steuer abgeben"), ("2026-11-26", "Zahnarzt"), ("2026-11-27", "Kino"), ("2026-11-28", "Friseur")])
         self.assertIn("eine Aufgabe offen", g["kopf"])
+        # die überfällige Aufgabe lässt sich abhaken oder verwerfen; Abgehaktes und Verworfenes taucht nicht mehr auf
+        self.assertEqual(g["aufgaben_fragen"], [{"id": "7", "titel": "Steuer abgeben", "faellig": "2026-11-23"}])
+        self.assertEqual(g["agenda"][0]["id"], "7")
         # Ziel erreicht: die Serie der Wochen zählt mit
         g = self.guide(gesundheit={"tage": [], "aktuell": {}, "training_alle": [{"tag": t} for t in ("2026-11-23", "2026-11-24", "2026-11-25", "2026-11-17", "2026-11-18", "2026-11-20", "2026-11-10")]})
         self.assertIn("Wochenziel erreicht: [[3 Trainings]] – die 2. Woche in Folge.", self.texte(g))

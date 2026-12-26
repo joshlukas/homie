@@ -58,7 +58,7 @@ function render(d) {
     const L = G.agenda.filter((a) => a.art !== "posten");          // Abbuchungen stehen in der Rechnung unter „Geld“
     const rest = L.slice(3);
     const blatt = (a) => { if (!a.tag) return `<i class="kal leer"></i>`; const t = new Date(a.tag + "T12:00"); return `<i class="kal${a.tag === heute ? " heute" : ""}"><small>${t.toLocaleDateString("de-DE", {weekday: "short"}).replace(".", "")}</small>${t.getDate()}</i>`; };
-    const zeile = (a) => `<li class="${a.dringend ? "dringend" : ""}">${blatt(a)}<span>${esc(a.titel)}<small>${esc([wann(a), a.zusatz !== "Aufgabe" ? a.zusatz : ""].filter(Boolean).join(" · "))}</small></span></li>`;
+    const zeile = (a) => `<li class="${a.dringend ? "dringend" : ""}">${blatt(a)}<span>${esc(a.titel)}<small>${esc([wann(a), a.zusatz !== "Aufgabe" ? a.zusatz : ""].filter(Boolean).join(" · "))}</small></span>${a.art === "aufgabe" && a.id ? `<button type="button" class="haken" data-aufgabe="${esc(a.id)}" title="Aufgabe abhaken">Erledigt</button>` : ""}</li>`;
     $("#agenda").innerHTML = `<h2>Als Nächstes</h2>` + (L.length ? `<ul class="zeilen">${L.slice(0, 3).map(zeile).join("")}</ul>` : `<p class="empty">In den nächsten sieben Tagen steht nichts an.</p>`)
       + (rest.length ? `<details${agendaOffen ? " open" : ""}><summary>${rest.length} weitere</summary><ul class="zeilen">${rest.map(zeile).join("")}</ul></details>` : "");
     const auf = $("#agenda details");
@@ -96,6 +96,9 @@ function sammeln(d, G) {
   for (const v of g.training_vorschlaege || [])
     aus.push({art: "training", id: v.id, titel: "War das ein Training?", neben: `${kurzTag(v.tag)}, ${v.von} bis ${v.bis} Uhr, etwa ${v.dauer_min} Minuten`, ja: "Ja, eintragen", nein: "Nein"});
   // Eingesprochener Termin, der nicht im Kalender steht. Home Assistant liest den Kalender nur; eingetragen wird er deshalb mit einem vorausgefüllten Formular.
+  // Überfällige Aufgabe: abhaken oder verwerfen, sonst bleibt sie zwei Wochen lang als überfällig stehen.
+  for (const a of G.aufgaben_fragen || [])
+    aus.push({art: "aufgabe", id: a.id, titel: `${a.titel}: erledigt?`, neben: `Aufgabe, fällig war ${kurzTag(a.faellig)}`, ja: "Erledigt", nein: "Verwerfen"});
   for (const t of G.termin_fragen || []) {
     const tag = t.datum.replaceAll("-", ""), bis = new Date(t.datum + "T12:00"); bis.setDate(bis.getDate() + 1);
     const h = t.uhrzeit ? Number(t.uhrzeit.slice(0, 2)) : 0, zeit = t.uhrzeit && h < 23 ? `${tag}T${t.uhrzeit.replace(":", "")}00/${tag}T${String(h + 1).padStart(2, "0")}${t.uhrzeit.slice(3)}00` : `${tag}/${iso(bis).replaceAll("-", "")}`;
@@ -119,6 +122,21 @@ function frageZeigen() {
   k.innerHTML = `<p><b>${esc(f.titel)}</b><small>${esc(f.neben)}</small></p>
     <div class="knoepfe">${f.link ? `<a href="${esc(f.link)}" target="_blank" rel="noopener noreferrer">Google Kalender</a>` : ""}<button type="button" data-ja="1"${f.link ? ' class="zweit"' : ""}>${esc(f.ja)}</button>${f.nein ? `<button type="button" data-ja="0">${esc(f.nein)}</button>` : ""}${fragen.length > 1 ? `<button type="button" class="spaeter" data-spaeter>Später</button><span>${stelle + 1} von ${fragen.length}</span>` : ""}</div>`;
 }
+// Aufgabe in „Als Nächstes“ abhaken
+$("#agenda").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("button[data-aufgabe]");
+  if (!b) return;
+  b.disabled = true;
+  try {
+    const r = await fetch("/api/tag/entscheid/aufgabe", {method: "POST", headers: {"Content-Type": "application/json", "X-Homie-CSRF": document.body.dataset.csrf},
+      body: JSON.stringify({id: b.dataset.aufgabe, annehmen: true})});
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.fehler || "abgelehnt");
+  } catch (e) {
+    $("#errors").insertAdjacentHTML("beforeend", `<p class="err">Die Aufgabe wurde nicht abgehakt: ${esc(e.message)}</p>`);
+  }
+  load();
+});
 $("#entscheiden").addEventListener("click", async (ev) => {
   const b = ev.target.closest("button"), f = fragen[stelle];
   if (!b || !f) return;
