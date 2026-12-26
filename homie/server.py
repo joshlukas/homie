@@ -427,13 +427,15 @@ async def blueprint_teil(request: web.Request) -> web.Response:
 PLAN_RAHMEN = """nav.menue { display: none !important; }
 body { padding-top: 0 !important; }
 .wrap { padding-top: 26px !important; }
-.nav { top: 0 !important; background: #14173a !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
-  border-bottom: 0 !important; box-shadow: 0 0 0 100vmax #14173a, 0 1px 0 100vmax rgba(255, 255, 255, .13) !important; clip-path: inset(0 -100vmax -1px); scrollbar-width: none !important; }
+.nav { top: 0 !important; background: var(--bg, #2a2b2e) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  border-bottom: 0 !important; box-shadow: 0 0 0 100vmax var(--bg, #2a2b2e), 0 1px 0 100vmax rgba(128, 128, 128, .3) !important; clip-path: inset(0 -100vmax -1px); scrollbar-width: none !important; }
 .nav::-webkit-scrollbar { display: none; }
 section, [id] { scroll-margin-top: 76px !important; }"""
 
 # Ein einzelner Abschnitt steht ohne eigenen Hintergrund und Rand mitten in Homies Seite; alles andere im Plan ist ausgeblendet.
-PLAN_TEIL = """:root { color-scheme: dark !important; }
+# Sein Farbschema muss dem der Seite gleichen, sonst malt der Browser einen undurchsichtigen Grund dahinter.
+PLAN_TEIL = """:root { color-scheme: light !important; }
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark !important; } }
 html, body { background: none !important; margin: 0 !important; padding: 0 !important; min-height: 0 !important; height: auto !important; overflow: hidden !important; }
 nav.menue, .nav, .wrap > :not([data-titel]), [data-titel]:not(#TEIL) { display: none !important; }
 .wrap { max-width: none !important; padding: 0 !important; margin: 0 !important; display: block !important; }"""
@@ -455,7 +457,7 @@ async def blueprint_plan_inhalt(request: web.Request) -> web.Response:
     inhalt = re.sub(r"<link\b[^>]*(fonts\.googleapis|rel=\"icon\")[^>]*>", "", inhalt, flags=re.I)
     inhalt = re.sub(r"<a\b(?![^>]*\btarget=)([^>]*\bhref=\"https?://)", r'<a target="_blank" rel="noopener noreferrer"\1', inhalt, flags=re.I)
     schrift = (PAKET / "static" / "schrift" / "schrift.css").read_text(encoding="utf-8").replace('url("/static/', f'url("{hier}/static/')
-    zusatz = f"<style>{schrift}\n{PLAN_TEIL.replace('TEIL', teil) if teil else PLAN_RAHMEN}</style>"
+    zusatz = f"<style>{schrift}\n{PLAN_TEIL.replace('TEIL', teil) if teil else PLAN_RAHMEN}\n{PLAN_NUR_DUNKEL if teil and 'prefers-color-scheme' not in inhalt else ''}</style>"
     schotten = "allow-popups allow-popups-to-escape-sandbox"
     if teil:
         # Verweise auf andere Abschnitte führen zu deren Bereich. Damit Homie die Höhe des Abschnitts messen kann (static/plan.js),
@@ -471,6 +473,10 @@ async def blueprint_plan_inhalt(request: web.Request) -> web.Response:
         "Content-Security-Policy": f"sandbox {schotten}; default-src 'none'; style-src 'unsafe-inline'; "
                                    f"img-src * data: blob:; font-src {hier}; frame-ancestors {hier}",
         "X-Frame-Options": ""})
+
+
+# Ein Plan ohne helle Ansicht (er fragt nie nach dem Farbschema) behält in der hellen Ansicht von Homie seinen dunklen Grund.
+PLAN_NUR_DUNKEL = """@media (prefers-color-scheme: light) { body { background: #2a2b2e !important; border-radius: 14px; padding: 16px !important; } }"""
 
 
 ZURUECK = ('<a href="/" style="position:fixed;z-index:2147483647;left:12px;bottom:12px;padding:9px 16px;border-radius:999px;'
