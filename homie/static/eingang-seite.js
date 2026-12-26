@@ -55,6 +55,7 @@ async function auszug(datei) {
 form.addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const text = feld.value, z = ziel(), k = $("wurfknopf");
+  if (k.disabled) return;      // Strg+Enter zweimal: Das Formular lässt sich auch bei gesperrtem Knopf abschicken
   if (!text.trim() && !gewaehlt.length) return sage("Füge etwas ein oder wähle eine Datei.", "warn");
   const zuGross = gewaehlt.find((d) => d.size > GRENZE);
   if (zuGross) return sage(`„${zuGross.name}“ ist zu groß. Homie nimmt höchstens ${groesse(GRENZE)} je Datei an.`, "schlecht");
@@ -63,9 +64,11 @@ form.addEventListener("submit", async (ev) => {
   try {
     if (z === "auszug") { const m = []; while (gewaehlt.length) { m.push(await auszug(gewaehlt[0])); gewaehlt.shift(); } sage(m.join(" "), "gut"); }
     else {
-      const l = gewaehlt.map((d) => EingangLager.datei(d, "auswahl", z));
+      const dateien = gewaehlt, l = dateien.map((d) => EingangLager.datei(d, "auswahl", z));
       if (text.trim()) l.push(EingangLager.text(text, "einfuegen", z));
-      await Eingang.ablegen(l); gewaehlt = []; feld.value = ""; sage("");
+      // Sofort leeren: Was während des Sicherns dazukommt, gehört schon zur nächsten Ablage.
+      gewaehlt = []; feld.value = ""; pruefen();
+      try { await Eingang.ablegen(l); sage(""); } catch (f) { gewaehlt = [...dateien, ...gewaehlt]; feld.value = [text, feld.value].filter(Boolean).join("\n"); throw f; }
     }
     form.querySelector('input[name=ziel][value=""]').checked = true;
   } catch (e) { sage(e.message, "schlecht"); }
@@ -89,6 +92,7 @@ const BILD = {link: "M10 14a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 
 function zeile(e, stand, klasse, neben) {
   const li = el("li", klasse), art = el("span", "art"), s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS(s.namespaceURI, "path");
   s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true"); p.setAttribute("d", BILD[e.art === "datei" && (e.mime || "").startsWith("image/") ? "bild" : e.art] || BILD.datei); s.append(p); art.append(s);
+  li.dataset.id = e.id;
   li.append(art, el("b", "", e.titel), el("em", "", stand), el("small", "", neben.filter(Boolean).join(" · ")));
   return li;
 }
@@ -99,12 +103,15 @@ const sorte = (e) => {
 };
 function wartende(e) {
   const anteil = Eingang.laufend.get(e.id), laeuft = anteil !== undefined;
-  const li = zeile(e, e.halt ? "Fehler" : laeuft ? (anteil ? anteil + " %" : "Wird übertragen") : "Wartet auf diesem Gerät", e.halt ? "fehler" : laeuft ? "laeuft" : "wartet", [sorte(e), groesse(e.inhalt.size), wann(e.angelegt)]);
+  const li = zeile(e, !e.frei ? "Noch nicht bestätigt" : e.halt ? "Fehler" : laeuft ? (anteil ? anteil + " %" : "Wird übertragen") : "Wartet auf diesem Gerät", e.halt ? "fehler" : laeuft ? "laeuft" : "wartet", [sorte(e), groesse(e.inhalt.size), wann(e.angelegt)]);
   if (laeuft) { const b = el("i"); b.style.setProperty("--anteil", anteil + "%"); li.append(b); }
   if (e.fehler && !laeuft) li.append(el("small", "", e.fehler));
-  if (!laeuft && (e.halt || e.versuche)) {
+  if (!e.frei) li.append(el("small", "", "Das kam nicht aus der Homie-App. Lege es nur ab, wenn du es selbst geteilt hast."));
+  if (!laeuft) {
     const t = el("div", "tun");
-    t.append(knopf("Erneut versuchen", async () => { await Eingang.freigeben(e.id); Eingang.senden(); }), knopf("Original herunterladen", () => {
+    if (!e.frei) t.append(knopf("Ablegen", async () => { await EingangLager.aendern(e.id, {frei: true}); await laden(); Eingang.senden(); }));
+    else t.append(knopf("Erneut versuchen", async () => { await Eingang.freigeben(e.id); Eingang.senden(); }));
+    t.append(knopf("Original herunterladen", () => {
       const a = el("a"); a.href = URL.createObjectURL(e.inhalt); a.download = e.name || (e.titel.replace(/[^\p{L}\p{N} _-]/gu, "").slice(0, 60) || "Text") + ".txt"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     }), knopf("Vom Gerät entfernen", async () => { if (confirm(`„${e.titel}“ ist nicht in Homie. Wirklich von diesem Gerät entfernen?`)) { await EingangLager.weg(e.id); laden(); } }));
     li.append(t);
@@ -156,7 +163,10 @@ async function tun(weg) {
 }
 function zeichnen() {
   const L = $("eingangliste"), eintraege = server ? server.eintraege : [];
+  // Die Liste wird neu aufgebaut; wer mit der Tastatur unterwegs ist, soll dabei an seiner Stelle bleiben.
+  const vorher = document.activeElement && document.activeElement.closest("#eingangliste li"), stelle = vorher && [...vorher.querySelectorAll("[tabindex], button, a")].indexOf(document.activeElement);
   L.replaceChildren(...(papierkorb ? [] : [...geraet].reverse().map(wartende)), ...eintraege.map(gespeicherte));
+  if (vorher) { const li = [...L.children].find((x) => x.dataset.id === vorher.dataset.id), n = li && [...li.querySelectorAll("[tabindex], button, a")]; if (n) (n[stelle] || n[0]).focus({preventScroll: true}); }
   L.hidden = !L.children.length;
   $("eingangleer").hidden = !L.hidden || !server; $("eingangleer").textContent = papierkorb ? "Der Papierkorb ist leer." : "Noch nichts abgelegt.";
   const k = $("korb"); k.hidden = !papierkorb && !(server && server.papierkorb); k.textContent = papierkorb ? "Zurück zum Eingang" : `Papierkorb (${server ? server.papierkorb : 0})`;
@@ -165,16 +175,25 @@ function zeichnen() {
   if (geraet.length) {
     m.className = "warte"; m.dataset.art = "warten"; m.hidden = false;
     m.replaceChildren(el("span", "", Eingang.sperre === "anmelden" ? "Zum Übertragen bitte neu anmelden. Alles bleibt auf diesem Gerät." : Eingang.sperre === "neuladen" ? "Zum Übertragen bitte die Seite neu laden. Alles bleibt auf diesem Gerät."
-      : (geraet.length === 1 ? "Eine Ablage ist" : geraet.length + " Ablagen sind") + " noch nicht in Homie. Lass Homie offen, bis alles übertragen ist."));
+      : (geraet.length === 1 ? "Eine Ablage ist" : geraet.length + " Ablagen sind") + (geraet.every((e) => !e.frei) ? " noch nicht bestätigt." : " noch nicht in Homie. Lass Homie offen, bis alles übertragen ist.")));
     if (Eingang.sperre) m.append(knopf(Eingang.sperre === "anmelden" ? "Anmelden" : "Neu laden", () => { location.href = Eingang.sperre === "anmelden" ? "/login" : "/eingang"; }, ""));
   } else if (m.dataset.art === "warten") m.hidden = true;
 }
-async function laden(vor = 0) {
+// Lädt so viele Einträge, wie gerade zu sehen sind (mehr = einen Abschnitt dazu), damit Älteres beim Auffrischen nicht verschwindet.
+async function laden(mehr = false) {
+  const nr = laden.nr = (laden.nr || 0) + 1, korb = papierkorb, soll = (server ? server.eintraege.length : 0) + (mehr === true ? 1 : 0);
   geraet = await EingangLager.alle().catch(() => []);
   try {
-    const r = await fetch(`/api/eingang?vor=${vor}${papierkorb ? "&papierkorb=1" : ""}`);
-    if (r.ok) { const j = await r.json(); server = vor && server ? {...j, eintraege: [...server.eintraege, ...j.eintraege]} : j; }
-  } catch (_) { /* die Liste bleibt, wie sie war */ }
+    let neu = null;
+    do {
+      const vor = neu ? neu.eintraege[neu.eintraege.length - 1].nr : 0, r = await fetch(`/api/eingang?vor=${vor}${korb ? "&papierkorb=1" : ""}`);
+      if (!r.ok) { neu = null; break; }
+      const j = await r.json();
+      neu = neu ? {...j, eintraege: [...neu.eintraege, ...j.eintraege]} : j;
+    } while (neu.weitere && neu.eintraege.length && neu.eintraege.length < soll);
+    if (nr !== laden.nr) return;      // inzwischen läuft ein neuerer Abruf, vielleicht für die andere Ansicht
+    if (neu) server = neu;
+  } catch (_) { if (nr !== laden.nr) return; /* sonst bleibt die Liste, wie sie war */ }
   zeichnen();
   clearTimeout(laden.uhr);
   if (server && server.eintraege.some((e) => ["wartet", "laeuft"].includes(e.weiter_stand))) laden.uhr = setTimeout(laden, 3000);
@@ -189,17 +208,19 @@ Eingang.hoeren(async (was, id) => {
   else await laden();
 });
 $("korb").addEventListener("click", () => { papierkorb = !papierkorb; offen = ""; server = null; laden(); });
-$("mehr").addEventListener("click", () => laden(server.eintraege[server.eintraege.length - 1].nr));
+$("mehr").addEventListener("click", () => laden(true));
 
 // ---------- Teilen: Ist dieses Gerät bereit? ----------
 (async () => {
   const p = $("teilen"), android = /Android/.test(navigator.userAgent);
   if (!android) return;
-  const bereit = "serviceWorker" in navigator && matchMedia("(display-mode: standalone)").matches && await Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise((j) => setTimeout(j, 4000, false))]);
+  const bereit = "serviceWorker" in navigator && EingangLager.inApp() && await Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise((j) => setTimeout(j, 4000, false))]);
   p.textContent = bereit ? "Schneller geht es aus jeder App: „Teilen“ antippen und Homie wählen." : "Damit Homie im „Teilen“-Menü anderer Apps erscheint: im Browsermenü „App installieren“ wählen (nur über https).";
   p.hidden = false;
 })();
-const auftrag = new URLSearchParams(location.search), als = form.querySelector(`input[name=ziel][value="${{notiz: "notiz", beleg: "beleg", auszug: "auszug"}[auftrag.get("als")] || "x"}"]`);
+const auftrag = new URLSearchParams(location.search), geteilt = auftrag.get("geteilt");
+if (geteilt && EingangLager.inApp()) EingangLager.freigeben(geteilt).then(() => Eingang.senden()).catch(() => {});
+const als = form.querySelector(`input[name=ziel][value="${{notiz: "notiz", beleg: "beleg", auszug: "auszug"}[auftrag.get("als")] || "x"}"]`);
 if (als) { als.checked = true; if (als.value === "notiz") feld.focus(); }
 if (location.search) history.replaceState(null, "", "/eingang");
 pruefen(); laden();

@@ -48,7 +48,7 @@ const Eingang = (() => {
     const halt = !lesbar || [400, 409, 413].includes(s) || (s === 422 && versuche >= 3);
     const pause = [5, 15, 60, 300, 900][Math.min(versuche - 1, 4)] * 1000;
     await EingangLager.aendern(e.id, {versuche, halt, naechster: Date.now() + pause,
-      fehler: !lesbar ? "Die Datei lässt sich auf diesem Gerät nicht mehr lesen." : text || (s ? "Homie antwortet mit Fehler " + s + "." : "Homie ist gerade nicht erreichbar.")});
+      fehler: !lesbar ? "Die Datei lässt sich auf diesem Gerät nicht mehr lesen." : text || (s ? "Homie antwortet mit Fehler " + s + "." : "Homie ist gerade nicht erreichbar.")}).then(() => true, () => false);
     melden("fehler", e.id);
     return false;
   }
@@ -57,18 +57,21 @@ const Eingang = (() => {
     let gut = 0;
     const versucht = new Set();
     for (;;) {
-      const e = sperre ? null : (await EingangLager.alle()).find((x) => !x.halt && x.naechster <= Date.now() && !versucht.has(x.id));
+      const e = sperre ? null : (await EingangLager.alle()).find((x) => x.frei && !x.halt && x.naechster <= Date.now() && !versucht.has(x.id));
       if (!e) break;
       versucht.add(e.id);
-      if (await einen(e)) gut++;
+      try { if (await einen(e)) gut++; } catch (_) { laufend.delete(e.id); }      // ein Eintrag darf die anderen nicht aufhalten
     }
-    const rest = await EingangLager.alle(), offen = rest.filter((x) => !x.halt);
+    const rest = await EingangLager.alle(), offen = rest.filter((x) => x.frei && !x.halt), jetzt = Date.now();
     clearTimeout(wecker);
-    if (offen.length && !sperre) wecker = setTimeout(senden, Math.max(1000, Math.min(...offen.map((x) => x.naechster)) - Date.now()));
+    // Ließ sich der Fehlversuch nicht vermerken, trotzdem nicht sofort wieder von vorn anfangen.
+    if (offen.length && !sperre) wecker = setTimeout(senden, Math.max(1000, Math.min(...offen.map((x) => (versucht.has(x.id) && x.naechster <= jetzt ? jetzt + 60000 : x.naechster))) - jetzt));
     if (sperre && rest.length) melde(sperre === "anmelden" ? "Zum Übertragen bitte neu anmelden. Alles bleibt auf diesem Gerät." : "Zum Übertragen bitte die Seite neu laden. Alles bleibt auf diesem Gerät.", "schlecht");
+    else if (rest.some((x) => !x.frei)) melde("Geteiltes wartet auf deine Bestätigung: siehe Eingang.", "schlecht");
     else if (rest.some((x) => x.halt)) melde("Eine Ablage braucht dich: siehe Eingang.", "schlecht");
     else if (offen.length) melde(offen.length === 1 ? "Noch nicht in Homie, wird später übertragen." : `${offen.length} Ablagen noch nicht in Homie, werden später übertragen.`);
     else if (gut) melde(gut === 1 ? "Im Eingang gespeichert." : `${gut} Ablagen im Eingang gespeichert.`, "gut");
+    else { const m = document.getElementById("eingangmeldung"); if (m && m.className === "eingangmeldung") m.hidden = true; }      // ein anderer Tab hat es erledigt
     melden("ruhe");
   }
 

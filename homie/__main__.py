@@ -7,7 +7,7 @@ Weitere Befehle (im Container: `docker exec -i homie python -m homie …`):
         [--adresse URL]              von der Eingabe gelesen – nie als Argument, damit sie in keiner Befehlsliste stehen.
   eingang-sichern                    Schreibt den Eingang als tar auf die Ausgabe (ohne Schlüssel und Konto). Kennungen, die der
                                      Empfänger schon hat, stehen zeilenweise auf der Eingabe (siehe scripts/eingang-sicherung.py).
-  eingang-zurueckspielen             Liest so ein tar von der Eingabe und ergänzt, was hier fehlt. Danach Homie neu starten.
+  eingang-zurueckspielen             Liest so ein tar von der Eingabe: ergänzt Fehlendes, repariert Beschädigtes, lässt Heiles in Ruhe.
   yamtrack-helfer                    Der kleine Helfer, der Gesehenes in Yamtrack einträgt (eigener Dienst in der Stackdatei).
 """
 from __future__ import annotations
@@ -87,12 +87,12 @@ def main() -> int:
         from . import eingang
         db = Datenbank(einst.datenbank)
         if befehl == "eingang-sichern":
-            zahl = eingang.sichern(db, einst.daten / "eingang", set(sys.stdin.read().split()), sys.stdout.buffer)
+            zahl, unlesbar = eingang.sichern(db, einst.daten / "eingang", set(sys.stdin.read().split()), sys.stdout.buffer)
             sys.stdout.buffer.flush()
-            print(f"{zahl} Originale übertragen.", file=sys.stderr)
-            return 0
-        gut, offen = eingang.zurueckspielen(db, eingang.Eingang(db, einst.daten, einst.eingang_max, einst.eingang_frei, 0), sys.stdin.buffer)
-        print(f"{gut} übernommen, {offen} nicht übernommen.")
+            print(f"{zahl} Originale übertragen." + "".join(f"\nnicht lesbar: {k}" for k in unlesbar), file=sys.stderr)
+            return 1 if unlesbar else 0
+        neu, repariert, offen = eingang.zurueckspielen(db, eingang.Eingang(db, einst.daten, einst.eingang_max, einst.eingang_frei, 0), sys.stdin.buffer)
+        print(f"{neu} neu, {repariert} repariert, {offen} nicht übernommen.")
         return 1 if offen else 0
     if befehl == "yamtrack-helfer":
         import os

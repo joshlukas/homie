@@ -86,7 +86,8 @@ CREATE TABLE IF NOT EXISTS eingang (            -- abgelegte Texte, Links und Da
     weiter TEXT NOT NULL DEFAULT '',            -- '' = nur abgelegt | notiz | beleg: Kopie an den Notiz-Assistenten
     weiter_stand TEXT NOT NULL DEFAULT '',      -- wartet | laeuft | fertig | gescheitert | unklar
     weiter_text TEXT NOT NULL DEFAULT '',
-    weiter_zeit INTEGER NOT NULL DEFAULT 0
+    weiter_zeit INTEGER NOT NULL DEFAULT 0,
+    weiter_offen INTEGER NOT NULL DEFAULT 0     -- 1: Bei einer früheren Übergabe blieb unklar, ob sie ankam
 );
 CREATE INDEX IF NOT EXISTS eingang_sha ON eingang(sha256);
 CREATE TABLE IF NOT EXISTS ablage (

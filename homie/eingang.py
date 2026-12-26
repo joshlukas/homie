@@ -38,6 +38,7 @@ KLEIN = 1024 * 1024                  # Text bis zu dieser Größe darf auch noch
 GLEICHZEITIG = 3
 STILLSTAND = 60                      # Sekunden ohne neue Daten, dann wird abgebrochen
 FEHLT, VERAENDERT = "Die Datei fehlt auf dem Server.", "Die Datei hat sich auf dem Server verändert."
+UNLESBAR = "Die Datei lässt sich gerade nicht lesen."
 
 
 class EingangFehler(Exception):
@@ -54,6 +55,11 @@ def sauberer_name(roh: str) -> str:
         stamm, punkt, endung = name.rpartition(".")
         name = f"{stamm[:180 - len(endung) - 1]}.{endung}" if punkt and len(endung) <= 12 else name[:180]
     return name
+
+
+def sauberer_titel(roh: str) -> str:
+    """Titel zu einem Text oder Link: ein Schrägstrich gehört hier dazu, anders als beim Dateinamen."""
+    return " ".join("".join(z if unicodedata.category(z) not in ("Cc", "Cf", "Cs", "Zl", "Zp") else " " for z in roh).split())[:160]
 
 
 def ist_link(text: str) -> bool:
@@ -140,7 +146,7 @@ class Eingang:
                 raise EingangFehler(400, "Es kam kein Inhalt an.")
             if (groesse is not None and zahl != groesse) or (sha256 and h.hexdigest() != sha256):
                 raise EingangFehler(422, "Der Inhalt kam nicht vollständig oder verändert an.")
-            zeile = {"id": kennung, "art": art, "dateiname": sauberer_name(name), "mime": mime.lower() if MIME.fullmatch(mime.lower()) else "",
+            zeile = {"id": kennung, "art": art, "dateiname": sauberer_name(name) if art == "datei" else sauberer_titel(name), "mime": mime.lower() if MIME.fullmatch(mime.lower()) else "",
                      "groesse": zahl, "sha256": h.hexdigest(), "quelle": quelle if quelle in QUELLEN else "",
                      "weiter": ziel, "zeit": zeit if 946_684_800 < zeit <= time.time() else 0}
             return await asyncio.to_thread(self._ablegen, part, fd, zeile)
@@ -295,8 +301,11 @@ class Eingang:
         raise EingangFehler(422, "Der Assistent liest nur Fotos (JPEG, PNG oder WebP).")
 
     def weiter_ende(self, kennung: str, stand: str, text: str = "") -> None:
+        """War eine frühere Übergabe unklar, klärt ein neuer Fehlschlag das nicht: Es bleibt bei „unklar“, bis eine sicher ankommt."""
         with self._sperre:
-            self.db.ausfuehren("UPDATE eingang SET weiter_stand=?, weiter_text=? WHERE id=? AND weiter_stand='laeuft'", (stand, text[:300], kennung))
+            self.db.ausfuehren("UPDATE eingang SET weiter_stand=CASE WHEN ?='gescheitert' AND weiter_offen=1 THEN 'unklar' ELSE ? END, weiter_text=?, "
+                               "weiter_offen=CASE ? WHEN 'fertig' THEN 0 WHEN 'unklar' THEN 1 ELSE weiter_offen END WHERE id=? AND weiter_stand='laeuft'",
+                               (stand, stand, text[:300], stand, kennung))
 
     def weiter_wartend(self) -> list[str]:
         return [z["id"] for z in self.db.alle("SELECT id FROM eingang WHERE weiter_stand='wartet' AND zustand='gespeichert' ORDER BY rowid")]
@@ -308,7 +317,8 @@ class Eingang:
                                       (int(time.time()) if hinein else 0, kennung)).rowcount == 1
 
     def endgueltig(self, kennung: str) -> bool:
-        """Nur aus dem Papierkorb. Es bleiben Kennung, Prüfsumme und Zeit, damit ein spätes erneutes Senden nichts zurückbringt."""
+        """Nur aus dem Papierkorb. Es bleiben Kennung, Prüfsumme und Zeit, damit ein spätes erneutes Senden nichts zurückbringt,
+        und weiter_zeit, damit der Assistent unter dieser Sekunde nie einen anderen Beleg bekommt."""
         with self._sperre:
             if self.db.ausfuehren("UPDATE eingang SET zustand='loeschen' WHERE id=? AND geloescht>0 AND zustand IN ('gespeichert','fehler')", (kennung,)).rowcount != 1:
                 return False
@@ -320,7 +330,7 @@ class Eingang:
         ziel.unlink(missing_ok=True)
         if ziel.parent.is_dir():
             _ordner_sichern(ziel.parent)
-        self.db.ausfuehren("UPDATE eingang SET zustand='endgueltig', art='', titel='', vorschau='', dateiname='', mime='', groesse=0, quelle='', pfad='', fehler='', zeit=0, weiter='', weiter_stand='', weiter_text='', weiter_zeit=0 WHERE id=?", (z["id"],))
+        self.db.ausfuehren("UPDATE eingang SET zustand='endgueltig', art='', titel='', vorschau='', dateiname='', mime='', groesse=0, quelle='', pfad='', fehler='', zeit=0, weiter='', weiter_stand='', weiter_text='', weiter_offen=0 WHERE id=?", (z["id"],))
 
     # ---------- Aufräumen und Nachprüfen ----------
     def aufraeumen(self) -> None:
@@ -332,23 +342,31 @@ class Eingang:
             for z in self.db.alle("SELECT * FROM eingang WHERE zustand!='endgueltig'"):
                 ziel = self.wurzel / z["pfad"]
                 da = ziel.is_file()
-                if z["zustand"] == "loeschen":
-                    self._fertig_loeschen(z)
-                elif z["zustand"] == "uebertragung" and not da:
-                    self.db.ausfuehren("DELETE FROM eingang WHERE id=?", (z["id"],))
-                elif z["zustand"] == "uebertragung":
-                    self._stand(z["id"], "" if _stimmt(ziel, z["sha256"]) else VERAENDERT)
-                elif not da and z["fehler"] != FEHLT:
-                    self._stand(z["id"], FEHLT)
-                elif da and z["fehler"] == FEHLT:
-                    self._stand(z["id"], "" if _stimmt(ziel, z["sha256"]) else VERAENDERT)
-            self.db.ausfuehren("UPDATE eingang SET weiter_stand='unklar', weiter_text='Homie wurde während der Übergabe beendet.' WHERE weiter_stand='laeuft'")
+                try:
+                    if z["zustand"] == "loeschen":
+                        self._fertig_loeschen(z)
+                    elif z["zustand"] == "uebertragung" and not da:
+                        self.db.ausfuehren("DELETE FROM eingang WHERE id=?", (z["id"],))
+                    elif z["zustand"] == "uebertragung":
+                        self._stand(z["id"], "" if _stimmt(ziel, z["sha256"]) else VERAENDERT)
+                    elif not da and z["fehler"] != FEHLT:
+                        self._stand(z["id"], FEHLT)
+                    elif da and z["fehler"] == FEHLT:
+                        self._stand(z["id"], "" if _stimmt(ziel, z["sha256"]) else VERAENDERT)
+                except OSError as e:             # eine unlesbare Datei darf nicht das ganze Homie aufhalten
+                    print(f"Eingang: Datei beim Aufräumen nicht lesbar ({type(e).__name__})", flush=True)
+                    self._stand(z["id"], UNLESBAR)
+            self.db.ausfuehren("UPDATE eingang SET weiter_stand='unklar', weiter_offen=1, weiter_text='Homie wurde während der Übergabe beendet.' WHERE weiter_stand='laeuft'")
             for datei in self.wurzel.glob("[0-9][0-9][0-9][0-9]/[0-9][0-9]/*"):
                 if datei.is_symlink() or not datei.is_file() or not UUID4.fullmatch(datei.name) or self.db.eine("SELECT 1 FROM eingang WHERE id=?", (datei.name,)):
                     continue
-                s = datei.stat()
-                self.db.ausfuehren("INSERT INTO eingang (id, art, titel, groesse, sha256, pfad, angelegt, zustand, geprueft) VALUES (?,'datei','Ohne Angaben',?,?,?,?,'gespeichert',?)",
-                                   (datei.name, s.st_size, _hash(datei), str(datei.relative_to(self.wurzel)), int(s.st_mtime), int(time.time())))
+                try:
+                    s, summe = datei.stat(), _hash(datei)
+                except OSError as e:
+                    print(f"Eingang: Datei ohne Eintrag nicht lesbar ({type(e).__name__})", flush=True)
+                    continue
+                self.db.ausfuehren("INSERT INTO eingang (id, art, titel, quelle, groesse, sha256, pfad, angelegt, zustand, geprueft) VALUES (?,'datei','Ohne Angaben','gefunden',?,?,?,?,'gespeichert',?)",
+                                   (datei.name, s.st_size, summe, str(datei.relative_to(self.wurzel)), int(s.st_mtime), int(time.time())))
 
     def _stand(self, kennung: str, fehler: str) -> None:
         self.db.ausfuehren("UPDATE eingang SET zustand=?, fehler=?, geprueft=? WHERE id=? AND zustand IN ('uebertragung','gespeichert','fehler')",
@@ -363,7 +381,7 @@ class Eingang:
             except FileNotFoundError:
                 fehler = FEHLT
             except OSError:
-                fehler = "Die Datei lässt sich gerade nicht lesen."
+                fehler = UNLESBAR
             with self._sperre:
                 self._stand(z["id"], fehler)
         return len(zeilen)
@@ -371,14 +389,31 @@ class Eingang:
 
 # ---------- Sichern und Zurückspielen (python -m homie eingang-sichern / eingang-zurueckspielen) ----------
 SPALTEN = ("id", "art", "titel", "vorschau", "dateiname", "mime", "groesse", "sha256", "quelle", "pfad", "angelegt", "zustand", "geloescht", "zeit",
-           "weiter", "weiter_stand", "weiter_text", "weiter_zeit")
+           "weiter", "weiter_stand", "weiter_text", "weiter_zeit", "weiter_offen")
 
 
-def sichern(db: Datenbank, wurzel: Path, schon_da: set[str], aus) -> int:
+class _Aufgefuellt:
+    """Liest eine Datei in genau der angekündigten Länge. Bricht das Lesen ab, folgen Nullen: Das tar bleibt gültig, und der
+    Empfänger verwirft diese eine Datei wegen ihrer Prüfsumme, statt dass alle folgenden fehlen."""
+    def __init__(self, datei):
+        self.datei, self.kaputt = datei, False
+
+    def read(self, n: int) -> bytes:
+        try:
+            stueck = b"" if self.kaputt else self.datei.read(n)
+        except OSError:
+            stueck = b""
+        if len(stueck) < n:
+            self.kaputt = True
+        return stueck + bytes(n - len(stueck))
+
+
+def sichern(db: Datenbank, wurzel: Path, schon_da: set[str], aus) -> tuple[int, list[str]]:
     """Schreibt ein tar: zuerst eingang.json mit allen Angaben, dann die Originale, die der Empfänger noch nicht hat.
-    Beschädigte Dateien bleiben draußen, damit sie nie eine heile Kopie ersetzen. Schlüssel und Konto sind nicht dabei."""
-    zeilen = [{s: z[s] for s in SPALTEN} for z in db.alle("SELECT * FROM eingang WHERE zustand IN ('gespeichert','fehler','endgueltig') ORDER BY rowid")]
-    zahl = 0
+    Beschädigte Dateien bleiben draußen, damit sie nie eine heile Kopie ersetzen. Schlüssel und Konto sind nicht dabei.
+    Ergebnis: Zahl der übertragenen Dateien und Kennungen, die sich nicht lesen ließen."""
+    zeilen = [{s: z[s] for s in SPALTEN} for z in db.alle("SELECT * FROM eingang ORDER BY rowid")]
+    zahl, unlesbar = 0, []
     with tarfile.open(fileobj=aus, mode="w|") as tar:
         liste = json.dumps(zeilen, ensure_ascii=False).encode()
         kopf = tarfile.TarInfo("eingang.json")
@@ -388,61 +423,101 @@ def sichern(db: Datenbank, wurzel: Path, schon_da: set[str], aus) -> int:
             if z["zustand"] != "gespeichert" or z["id"] in schon_da:
                 continue
             try:
-                with open(wurzel / z["pfad"], "rb") as f:
-                    if os.fstat(f.fileno()).st_size != z["groesse"]:
-                        continue
-                    kopf = tarfile.TarInfo(z["pfad"])
-                    kopf.size = z["groesse"]
-                    tar.addfile(kopf, f)
-                    zahl += 1
-            except FileNotFoundError:            # gerade endgültig gelöscht
+                datei = open(wurzel / z["pfad"], "rb")
+            except FileNotFoundError:            # gerade endgültig gelöscht, oder sie fehlt: der Empfänger merkt es an der Liste
                 continue
-    return zahl
+            except OSError:
+                unlesbar.append(z["id"])
+                continue
+            with datei:
+                kopf = tarfile.TarInfo(z["pfad"])
+                kopf.size = z["groesse"]
+                inhalt = _Aufgefuellt(datei)
+                tar.addfile(kopf, inhalt)
+                if inhalt.kaputt:
+                    unlesbar.append(z["id"])
+                else:
+                    zahl += 1
+    return zahl, unlesbar
 
 
-def zurueckspielen(db: Datenbank, ein: "Eingang", quelle) -> tuple[int, int]:
-    """Nimmt so ein tar wieder auf. Vorhandenes bleibt unangetastet. Ergebnis: übernommen, nicht übernommen."""
+def zurueckspielen(db: Datenbank, ein: "Eingang", quelle) -> tuple[int, int, int]:
+    """Nimmt so ein tar wieder auf: ergänzt Fehlendes, ersetzt beschädigte Dateien und füllt Einträge „Ohne Angaben“ wieder aus.
+    Heiles und endgültig Gelöschtes bleibt unangetastet. Ergebnis: neu, repariert, nicht übernommen."""
     ein.tmp.mkdir(parents=True, exist_ok=True, mode=0o700)
-    gut, offen = 0, {}
-    felder = f"INSERT INTO eingang ({', '.join(SPALTEN)}) VALUES ({', '.join('?' * len(SPALTEN))})"
+    neu = repariert = nicht = 0
+    offen: dict[str, tuple[dict, str, str]] = {}      # Name im tar → Angaben, Platz hier, was zu tun ist
+
+    def eintragen(z: dict, pfad: str, was: str) -> None:
+        w = {**{s: z[s] for s in SPALTEN}, "pfad": pfad, "zustand": "gespeichert"}
+        if was == "neu":
+            db.ausfuehren(f"INSERT INTO eingang ({', '.join(SPALTEN)}, geprueft) VALUES ({', '.join('?' * len(SPALTEN))}, ?)", (*(w[s] for s in SPALTEN), int(time.time())))
+        elif was == "angaben":
+            db.ausfuehren(f"UPDATE eingang SET {', '.join(s + '=?' for s in SPALTEN[1:])}, fehler='', geprueft=? WHERE id=?", (*(w[s] for s in SPALTEN[1:]), int(time.time()), z["id"]))
+        else:
+            db.ausfuehren("UPDATE eingang SET zustand='gespeichert', fehler='', geprueft=? WHERE id=? AND zustand IN ('gespeichert','fehler')", (int(time.time()), z["id"]))
+
+    def heil(pfad: Path, soll: str) -> bool:
+        try:
+            return _stimmt(pfad, soll)
+        except OSError:
+            return False
+
     with tarfile.open(fileobj=quelle, mode="r|") as tar:
         for teil in tar:
-            if teil.name == "eingang.json" and not offen:
+            if teil.name == "eingang.json":
                 for z in json.load(tar.extractfile(teil)):
-                    if not UUID4.fullmatch(z["id"]) or db.eine("SELECT 1 FROM eingang WHERE id=?", (z["id"],)):
+                    da = db.eine("SELECT * FROM eingang WHERE id=?", (z["id"],))
+                    if not UUID4.fullmatch(z["id"]) or z["zustand"] not in ("gespeichert", "fehler", "endgueltig") or (da and da["zustand"] in ("loeschen", "endgueltig", "uebertragung")):
+                        continue
+                    if z["zustand"] == "endgueltig":
+                        if da is None:
+                            db.ausfuehren(f"INSERT INTO eingang ({', '.join(SPALTEN)}) VALUES ({', '.join('?' * len(SPALTEN))})", tuple(z[s] for s in SPALTEN))
+                        continue
+                    if not re.fullmatch(r"[0-9]{4}/[0-9]{2}/" + z["id"], z["pfad"]):
+                        nicht += 1
                         continue
                     if z["weiter_stand"] in ("wartet", "laeuft"):       # ob das je ankam, weiß nach dem Zurückspielen niemand
-                        z["weiter_stand"], z["weiter_text"] = "unklar", "Aus einer Sicherung zurückgespielt."
-                    if z["zustand"] == "endgueltig":
-                        db.ausfuehren(felder, tuple(z[s] for s in SPALTEN))
-                    elif re.fullmatch(r"[0-9]{4}/[0-9]{2}/" + z["id"], z["pfad"]):
-                        offen[z["pfad"]] = {**z, "zustand": "gespeichert"}
+                        z["weiter_stand"], z["weiter_offen"], z["weiter_text"] = "unklar", 1, "Aus einer Sicherung zurückgespielt."
+                    if da is None:
+                        offen[z["pfad"]] = (z, z["pfad"], "neu")
+                    elif da["quelle"] == "gefunden" and z["quelle"] != "gefunden":
+                        if heil(ein.wurzel / da["pfad"], z["sha256"]):
+                            eintragen(z, da["pfad"], "angaben")
+                            repariert += 1
+                        else:
+                            offen[z["pfad"]] = (z, da["pfad"], "angaben")
+                    elif da["sha256"] != z["sha256"]:
+                        nicht += 1                      # hier liegt unter dieser Kennung etwas anderes: nicht überschreiben
+                    elif not heil(ein.wurzel / da["pfad"], z["sha256"]):
+                        offen[z["pfad"]] = (z, da["pfad"], "datei")
+                    elif da["zustand"] == "fehler":
+                        eintragen(z, da["pfad"], "datei")
+                        repariert += 1
                 continue
-            z = offen.get(teil.name)
+            z, pfad, was = offen.get(teil.name, (None, "", ""))
             if z is None or not teil.isfile():
                 continue
             part, fd = ein._part_oeffnen()
             try:
                 inhalt = tar.extractfile(teil)
                 while stueck := inhalt.read(1024 * 1024):
-                    os.write(fd, stueck)
+                    ein._schreiben(fd, stueck, hashlib.sha256())
                 os.fsync(fd)
-                ziel = ein.wurzel / z["pfad"]
-                ziel.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
                 if not _stimmt(part, z["sha256"]):
                     continue
-                if not ziel.exists():
-                    os.link(part, ziel)
-                    _ordner_sichern(ziel.parent)
-                elif not _stimmt(ziel, z["sha256"]):
-                    continue
-                db.ausfuehren(felder, tuple(z[s] for s in SPALTEN))
+                ziel = ein.wurzel / pfad
+                ziel.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+                os.replace(part, ziel)                  # an dieser Stelle liegt nichts oder eine nachweislich beschädigte Datei
+                for ordner in (ziel.parent, ziel.parent.parent, ein.wurzel):
+                    _ordner_sichern(ordner)
+                eintragen(z, pfad, was)
                 del offen[teil.name]
-                gut += 1
+                neu, repariert = neu + (was == "neu"), repariert + (was != "neu")
             finally:
                 os.close(fd)
                 part.unlink(missing_ok=True)
-    return gut, len(offen)
+    return neu, repariert, nicht + len(offen)
 
 
 def download_kopf(name: str) -> dict[str, str]:

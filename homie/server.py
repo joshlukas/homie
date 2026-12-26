@@ -117,7 +117,8 @@ async def herkunft(request: web.Request, handler):
     """Schreibende Aufrufe nur von der eigenen Seite (Schutz vor fremden Webseiten, die Formulare abschicken)."""
     if request.path == TEILEN_WEG:
         # „Teilen“ vom Handy fängt der Service Worker im Gerät ab (static/sw.js). Kommt es hier an, läuft er nicht:
-        # immer dieselbe Absage, ohne den Inhalt zu lesen – für diesen Weg gibt es keine Annahme ohne Sicherheitsmarke.
+        # immer dieselbe Absage, ohne den Inhalt zu lesen. Der Worker legt nur im Gerät ab; was nicht erkennbar aus der installierten
+        # App kommt, sendet die Seite erst nach einer Bestätigung – sonst könnte jede fremde Webseite etwas in den Eingang legen.
         absage = web.Response(text=TEILEN_ABSAGE, content_type="text/html", status=503 if request.method == "POST" else 404)
         absage.force_close()
         return absage
@@ -164,7 +165,10 @@ async def torwaechter(request: web.Request, handler):
     if sitzung is None:
         if _ist_api(request):
             return web.json_response({"fehler": "nicht angemeldet"}, status=401)
-        raise web.HTTPSeeOther("/login" if anm.eingerichtet() else "/einrichten")
+        # Nach dem Teilen vom Handy: Die Marke des Geteilten muss die Anmeldung überstehen (static/sw.js, eingang-tor.js).
+        geteilt = request.query.get("geteilt", "") if request.path == "/eingang" else ""
+        zusatz = f"?geteilt={geteilt}" if eingang.UUID4.fullmatch(geteilt) else ""
+        raise web.HTTPSeeOther("/login" + zusatz if anm.eingerichtet() else "/einrichten")
     if request.method not in ("GET", "HEAD", "OPTIONS"):
         marke = request.headers.get("X-Homie-CSRF")
         if marke is None and request.content_type in ("application/x-www-form-urlencoded", "multipart/form-data"):

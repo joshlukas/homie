@@ -158,6 +158,10 @@ class Schnittstelle(MitHomie):
         self.assertEqual(eingang.sauberer_name("a" * 300 + ".pdf")[-5:], "a.pdf")
         self.assertEqual(eingang.sauberer_name(" .. "), "")
 
+    async def test_titel_eines_links_behaelt_seinen_schraegstrich(self):
+        await self.senden(b"https://beispiel.example/1", art="link", name="Band A/B \u2013 Heft 11/2030\nneu")
+        self.assertEqual((await self.liste())[0]["titel"], "Band A/B \u2013 Heft 11/2030 neu")
+
     async def test_liste_in_abschnitten(self):
         for n in range(4):
             await self.senden(b"%d" % n)
@@ -243,6 +247,29 @@ class Weitergabe(MitHomie):
         await self.senden(JPEG, k, Ziel="beleg")
         self.assertEqual((await self.stand(k))[0], "gescheitert")
 
+    async def test_unklar_bleibt_unklar_bis_es_sicher_ankommt(self):
+        k = neu()
+        self.antwort = lambda: web.json_response({"fehler": "hängt"}, status=502)
+        await self.senden(JPEG, k, Ziel="beleg")
+        self.assertEqual((await self.stand(k))[0], "unklar")
+        self.antwort = lambda: web.json_response({"fehler": "Kein Platz"}, status=413)        # sicher abgelehnt, klärt aber die erste Übergabe nicht
+        await self.weiter(k, "beleg", "?trotzdem=1")
+        self.assertEqual((await self.stand(k))[0], "unklar")
+        self.assertEqual(await self.weiter(k, "beleg"), 409)
+        self.antwort = lambda: web.json_response({"ok": True, "name": "x"})
+        await self.weiter(k, "beleg", "?trotzdem=1")
+        self.assertEqual((await self.stand(k))[0], "fertig")
+
+    async def test_sekunde_bleibt_auch_nach_dem_loeschen_vergeben(self):
+        a, b = neu(), neu()
+        await self.senden(JPEG + b"a", a, Ziel="beleg", Zeit="1700000000")
+        await self.stand(a)
+        await self.tun(a, "loeschen")
+        await self.tun(a, "endgueltig")
+        await self.senden(JPEG + b"b", b, Ziel="beleg", Zeit="1700000000")
+        await self.stand(b)
+        self.assertEqual([z for _, z, _ in self.bekommen], ["1700000000", "1700000001"])
+
     async def test_ungeeignetes_wird_gespeichert_aber_nicht_uebergeben(self):
         for inhalt, art, ziel in ((b"%PDF-1.7", "datei", "beleg"), (JPEG, "datei", "notiz"), (b"x" * 20_001, "text", "notiz")):
             k = neu()
@@ -285,6 +312,12 @@ class Teilen(MitHomie):
         r = await self.c.get("/static/sw.js")
         self.assertEqual((r.status, r.headers["Service-Worker-Allowed"], r.headers["Cache-Control"]), (200, "/eingang", "no-cache"))
         self.assertNotIn("Service-Worker-Allowed", (await self.c.get("/static/eingang.js")).headers)
+
+    async def test_marke_des_geteilten_uebersteht_die_anmeldung(self):
+        k = neu()
+        self.c.session.cookie_jar.clear()
+        for frage, ziel in ((f"?geteilt={k}", f"/login?geteilt={k}"), ("?geteilt=//boese.example", "/login"), ("", "/login")):
+            self.assertEqual((await self.c.get("/eingang" + frage, allow_redirects=False)).headers["Location"], ziel)
 
     async def test_direktes_teilen_wird_immer_abgelehnt(self):
         for angemeldet in (True, False):
@@ -444,7 +477,7 @@ class Sicherung(unittest.IsolatedAsyncioTestCase):
 
         # zurückspielen in ein leeres Homie, zweimal: beim zweiten Mal ist nichts mehr zu tun
         archiv = self.lauf(sys.executable, "scripts/eingang-sicherung.py", "tar", self.ziel).stdout
-        for erwartet in ("3 übernommen, 0 nicht", "0 übernommen, 0 nicht"):
+        for erwartet in ("3 neu, 0 repariert, 0 nicht", "0 neu, 0 repariert, 0 nicht"):
             r = self.lauf(*self.homie("neu", "eingang-zurueckspielen"), input=archiv)
             self.assertIn(erwartet, r.stdout.decode(), r.stderr.decode()[-300:])
         ndb = Datenbank(self.t / "neu" / "homie.sqlite")
@@ -459,8 +492,121 @@ class Sicherung(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.holen()[0], 0)
         self.assertEqual({p.name for p in (self.ziel / "dateien").glob("*/*/*") if "." not in p.name}, {a, c})
         r, text = self.holen("leer")
-        self.assertEqual((r, "bleibt wie sie ist" in text), (1, True))
+        self.assertEqual((r, "in Homie verschwunden, Sicherung behalten" in text), (1, True))
         self.assertEqual({p.name for p in (self.ziel / "dateien").glob("*/*/*") if "." not in p.name}, {a, c})
+        self.assertEqual({z["id"]: z["zustand"] for z in json.loads((self.ziel / "eingang.json").read_text())}, {a: "fehler", b: "endgueltig", c: "gespeichert"})
+        self.assertEqual({oct(p.stat().st_mode & 0o077) for p in self.ziel.rglob("*")}, {"0o0"})       # für andere Konten nicht lesbar
+        db.schliessen()
+
+    async def fuellen(self, daten, *inhalte):
+        db = Datenbank(self.t / daten / "homie.sqlite")
+        ein = eingang.Eingang(db, self.t / daten, 10 ** 8, 0, 0)
+        ids = [neu() for _ in inhalte]
+        for k, i in zip(ids, inhalte):
+            await ein.annehmen(Strom(i), k, "datei", name=i.decode() + ".txt")
+        return db, ein, ids
+
+    def kopien(self):
+        return {p.name: p.read_bytes() for p in (self.ziel / "dateien").glob("*/*/*") if "." not in p.name}
+
+    def spielen(self, daten):
+        r = self.lauf(sys.executable, "scripts/eingang-sicherung.py", "tar", self.ziel)
+        z = self.lauf(*self.homie(daten, "eingang-zurueckspielen"), input=r.stdout)
+        return z.returncode, z.stdout.decode().strip()
+
+    async def test_neu_angefangenes_homie_verdraengt_die_sicherung_nicht(self):
+        db, _, (a, b) = await self.fuellen("alt", b"eins", b"zwei")
+        self.holen()
+        db.schliessen()
+        ndb, nein, (c,) = await self.fuellen("neu", b"drei")
+        r, text = self.holen("neu")
+        self.assertEqual((r, self.kopien()), (1, {a: b"eins", b: b"zwei", c: b"drei"}), text)
+        self.assertEqual(self.spielen("neu"), (0, "2 neu, 0 repariert, 0 nicht übernommen."))
+        self.assertEqual({e["titel"] for e in nein.liste()["eintraege"]}, {"eins.txt", "zwei.txt", "drei.txt"})
+        self.assertEqual(self.holen("neu")[0], 0)                                         # danach ist wieder alles in Ordnung
+        ndb.schliessen()
+
+    async def test_verlorene_datenbank_und_gekipptes_bit(self):
+        db, ein, (a, b, c) = await self.fuellen("alt", b"eins", b"zwei", b"drei")
+        db.ausfuehren("UPDATE eingang SET weiter='beleg', weiter_stand='fertig' WHERE id=?", (b,))
+        ein.papierkorb(c, True)
+        self.assertEqual(self.holen()[0], 0)
+        ein.original(a)[0].write_bytes(b"eims")
+        db.ausfuehren("DELETE FROM eingang")
+        ein.aufraeumen()                                                                  # nimmt alle drei als „Ohne Angaben“ auf, auch die beschädigte
+        for _ in range(2):
+            r, text = self.holen()
+            self.assertEqual((r, self.kopien()), (1, {a: b"eins", b: b"zwei", c: b"drei"}), text)
+        self.assertEqual(self.spielen("alt"), (0, "0 neu, 3 repariert, 0 nicht übernommen."))
+        self.assertEqual({z["id"]: (z["titel"], z["geloescht"] > 0, z["weiter_stand"], z["zustand"]) for z in db.alle("SELECT * FROM eingang")},
+                         {a: ("eins.txt", False, "", "gespeichert"), b: ("zwei.txt", False, "fertig", "gespeichert"), c: ("drei.txt", True, "", "gespeichert")})
+        self.assertEqual(ein.original(a)[0].read_bytes(), b"eins")
+        self.assertEqual(self.holen()[0], 0)
+        # die Prüfsumme selbst ist gekippt: die heile Kopie bleibt
+        db.ausfuehren("UPDATE eingang SET sha256=? WHERE id=?", (sha(b"falsch"), a))
+        self.assertEqual((self.holen()[0], self.kopien()[a]), (1, b"eins"))
+        db.schliessen()
+
+    async def test_zurueckspielen_repariert_und_laesst_heiles_in_ruhe(self):
+        db, ein, (a, b, c, d) = await self.fuellen("alt", b"eins", b"zwei", b"drei", b"vier")
+        self.holen()
+        ein.original(a)[0].unlink()
+        ein.original(b)[0].write_bytes(b"zwej")
+        ein.nachpruefen(aelter=-10)
+        db.ausfuehren("UPDATE eingang SET titel='umbenannt' WHERE id IN (?,?)", (b, c))
+        ein.papierkorb(d, True)
+        ein.endgueltig(d)
+        self.assertEqual(self.spielen("alt"), (0, "0 neu, 2 repariert, 0 nicht übernommen."))
+        self.assertEqual([ein.original(k)[0].read_bytes() for k in (a, b, c)], [b"eins", b"zwei", b"drei"])
+        self.assertEqual({e["id"]: (e["titel"], e["zustand"]) for e in ein.liste()["eintraege"]},
+                         {a: ("eins.txt", "gespeichert"), b: ("umbenannt", "gespeichert"), c: ("umbenannt", "gespeichert")})
+        self.assertIsNone(ein.original(d))
+        # hat die Sicherung selbst keine heile Kopie, meldet es das Zurückspielen
+        ein.original(a)[0].unlink()
+        next((self.ziel / "dateien").glob(f"*/*/{a}")).unlink()
+        self.assertEqual(self.spielen("alt"), (1, "0 neu, 0 repariert, 1 nicht übernommen."))
+        db.schliessen()
+
+    async def test_unlesbare_datei_haelt_die_anderen_nicht_auf(self):
+        db, ein, (a, b, c) = await self.fuellen("alt", b"eins", b"zwei", b"drei")
+        ein.original(b)[0].chmod(0)
+        try:
+            for neue in ("2 neu", "0 neu, 2 schon da"):
+                r, text = self.holen()
+                self.assertEqual((r, neue in text, f"ohne heile Kopie: {b}" in text, set(self.kopien())), (1, True, True, {a, c}), text)
+            # auch beim Start hält sie nichts auf, weder mit Eintrag noch ohne
+            db.ausfuehren("UPDATE eingang SET zustand='uebertragung' WHERE id=?", (b,))
+            ein.aufraeumen()
+            self.assertEqual(db.eine("SELECT fehler FROM eingang WHERE id=?", (b,))["fehler"], eingang.UNLESBAR)
+            db.ausfuehren("DELETE FROM eingang WHERE id=?", (b,))
+            ein.aufraeumen()
+        finally:
+            for p in (self.t / "alt" / "eingang").glob("*/*/*"):
+                p.chmod(0o600)
+        db.schliessen()
+
+        class Bricht:                                                                     # Lesefehler mitten in der Datei
+            def read(self, n):
+                raise OSError(5, "EIO")
+        voll = eingang._Aufgefuellt(Bricht())
+        self.assertEqual((voll.read(5), voll.kaputt), (bytes(5), True))
+
+    async def test_beschaedigt_ohne_kopie_und_beschaedigte_liste_werden_gemeldet(self):
+        db, ein, (a, b) = await self.fuellen("alt", b"eins", b"zwei")
+        ein.original(a)[0].write_bytes(b"eims")
+        ein.nachpruefen(aelter=-10)
+        r, text = self.holen()
+        self.assertEqual((r, f"ohne heile Kopie: {a}" in text), (1, True))
+        ein.original(a)[0].write_bytes(b"eins")
+        ein.nachpruefen(aelter=-10)
+        self.assertEqual([self.holen()[0] for _ in range(2)], [0, 0])
+        (self.ziel / "eingang.json").write_bytes(b"\xff" + (self.ziel / "eingang.json").read_bytes()[1:])
+        archiv = self.lauf(sys.executable, "scripts/eingang-sicherung.py", "tar", self.ziel)
+        self.assertEqual(archiv.returncode, 1)
+        self.assertIn("2 neu", self.lauf(*self.homie("neu", "eingang-zurueckspielen"), input=archiv.stdout).stdout.decode())
+        r, text = self.holen()
+        self.assertEqual((r, "die vorige wurde genommen" in text, "2 schon da" in text), (1, True, True))
+        self.assertEqual(self.holen()[0], 0)
         db.schliessen()
 
     async def test_abbruch_beim_holen_wird_gemeldet(self):
