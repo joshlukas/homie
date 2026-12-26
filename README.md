@@ -208,7 +208,7 @@ Jedes Modul erklärt in [homie/module.py](homie/module.py), welchen Dienst und w
 pip install -r requirements.txt
 python -m unittest discover -s tests -v                 # Tests
 HOMIE_DATA=./data HOMIE_DOCKER_LESEN=0 python -m homie  # lokal starten, http://localhost:8090
-scripts/privat-pruefung.sh                              # vor jedem Push: nichts Privates im Repository?
+scripts/privat-pruefung.sh --push WOERTERDATEI          # vor jedem Push: nichts Privates im Repository?
 ```
 
 Wer sich von einem KI-Agenten helfen lässt: [AGENTS.md](AGENTS.md).

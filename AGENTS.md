@@ -26,7 +26,7 @@ Ein vorgeschlagener Plan ist ein Entwurf. Lesen, bestätigen und ausführen kann
 
 - **Keine Schlüssel im Chat.** Frag nie nach Passwörtern oder Tokens und gib nie welche aus. Der Mensch trägt sie selbst im Dashboard oder in Portainer ein.
 - Lies den Datenordner (`/data`, Volume `homie-daten`) nicht aus und zeig seinen Inhalt nicht an. `docker inspect` und `docker compose config` können Geheimnisse anzeigen – nur gefiltert bzw. mit `-q` verwenden.
-- Ins Repository gehören nur Programm und Beispielkonfiguration: keine echten Adressen, Namen, Geräte, Schlüssel. Vor jedem Push `scripts/privat-pruefung.sh` ausführen.
+- Ins Repository gehören nur Programm und Beispielkonfiguration: keine echten Adressen, Namen, Geräte, Schlüssel. Vor jedem Commit `scripts/privat-pruefung.sh WOERTERDATEI` ausführen, vor jedem Push mit `--push`. Die Wörterdatei gehört dem Menschen und liegt nie im Repository; neue Bilder von Hand ansehen.
 
 ## Grenzen
 
