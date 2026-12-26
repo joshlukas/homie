@@ -25,6 +25,16 @@ const EingangLager = {
   weg(id) { return this.machen("readwrite", (l) => { l.delete(id); }); },
   async alle() { return ((await this.machen("readonly", (l) => l.getAll())) || []).sort((a, b) => a.angelegt - b.angelegt); },
 
+  // Warum ließ sich etwas nicht ablegen? Android reicht auch Dateien weiter, die nur in einer Cloud liegen: Ohne Netz sind sie nicht lesbar.
+  async grund(fehler, liste) {
+    if (fehler && fehler.name === "QuotaExceededError") return "Auf diesem Gerät ist kein Platz dafür.";
+    for (const e of liste) {
+      try { await new Response(e.inhalt.stream()).body.pipeTo(new WritableStream()); }
+      catch (_) { return `„${e.titel}“ lässt sich gerade nicht lesen. Vielleicht liegt die Datei nur in der Cloud und braucht eine Verbindung.`; }
+    }
+    return "Dieses Gerät konnte es nicht zwischenspeichern" + (fehler && fehler.name ? ` (${fehler.name}).` : ".");
+  },
+
   // crypto.randomUUID gibt es nur über https; getRandomValues überall.
   kennung() {
     const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;

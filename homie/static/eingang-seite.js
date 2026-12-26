@@ -196,7 +196,7 @@ $("mehr").addEventListener("click", () => laden(server.eintraege[server.eintraeg
   const p = $("teilen"), android = /Android/.test(navigator.userAgent);
   if (!android) return;
   const bereit = "serviceWorker" in navigator && matchMedia("(display-mode: standalone)").matches && await Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise((j) => setTimeout(j, 4000, false))]);
-  p.textContent = bereit ? "Teilen aus anderen Apps: bereit" : "Teilen aus anderen Apps: noch nicht bereit. Öffne Homie über https und wähle im Browsermenü „App installieren“.";
+  p.textContent = bereit ? "Schneller geht es aus jeder App: „Teilen“ antippen und Homie wählen." : "Damit Homie im „Teilen“-Menü anderer Apps erscheint: im Browsermenü „App installieren“ wählen (nur über https).";
   p.hidden = false;
 })();
 const auftrag = new URLSearchParams(location.search), als = form.querySelector(`input[name=ziel][value="${{notiz: "notiz", beleg: "beleg", auszug: "auszug"}[auftrag.get("als")] || "x"}"]`);

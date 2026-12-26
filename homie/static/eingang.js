@@ -88,9 +88,10 @@ const Eingang = (() => {
   }
 
   async function ablegen(eintraege) {
-    try { await EingangLager.hinein(eintraege); } catch (_) {
-      melde("Nicht gesichert: Auf diesem Gerät ist kein Platz dafür.", "schlecht");
-      throw new Error("Nicht gesichert: Auf diesem Gerät ist kein Platz dafür.");
+    try { await EingangLager.hinein(eintraege); } catch (f) {
+      const text = "Nicht gesichert: " + await EingangLager.grund(f, eintraege);
+      melde(text, "schlecht");
+      throw new Error(text);
     }
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     melden("neu"); melde("Wird übertragen …"); senden();

@@ -14,8 +14,10 @@ ul{list-style:none;margin:18px 0;padding:12px 14px;border-radius:12px;background
   "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
 
 async function geteilt(anfrage) {
+  let liste = [];
   try {
-    const f = await anfrage.formData(), liste = f.getAll("dateien").filter((d) => typeof d !== "string" && (d.size || d.name)).map((d) => EingangLager.datei(d, "teilen"));
+    const f = await anfrage.formData();
+    liste = f.getAll("dateien").filter((d) => typeof d !== "string" && (d.size || d.name)).map((d) => EingangLager.datei(d, "teilen"));
     // Android liefert die Adresse meist im Feld „text“, manchmal zusätzlich in „url“; den Titel nur, wenn er nicht schon darin steht.
     const teile = [];
     for (const n of ["title", "text", "url"]) { const w = f.get(n); if (typeof w === "string" && w.trim() && !teile.some((t) => t.includes(w.trim()))) teile.push(w.trim()); }
@@ -28,8 +30,8 @@ async function geteilt(anfrage) {
     if (!liste.length) return seite("Nichts angekommen", '<p>Die App hat nichts mitgegeben, das sich ablegen lässt.</p><a href="/eingang">Zum Eingang</a>', 200);
     await EingangLager.hinein(liste);
     return Response.redirect("/eingang?geteilt=" + liste.length, 303);
-  } catch (_) {
-    return seite("Nicht gesichert", '<p>Auf diesem Gerät ließ sich das nicht zwischenspeichern, vielleicht fehlt Platz. Bitte teile es noch einmal.</p><a href="/eingang">Zum Eingang</a>', 200);
+  } catch (f) {
+    return seite("Nicht gesichert", `<p>${esc(await EingangLager.grund(f, liste))}</p>` + '<p>Bitte teile es noch einmal.</p><a href="/eingang">Zum Eingang</a>', 200);
   }
 }
 
