@@ -474,7 +474,7 @@ async def blueprint_plan_inhalt(request: web.Request) -> web.Response:
 
 
 ZURUECK = ('<a href="/" style="position:fixed;z-index:2147483647;left:12px;bottom:12px;padding:9px 16px;border-radius:999px;'
-           'background:#252952;color:#eef0ff;font:600 13px system-ui,sans-serif;text-decoration:none;box-shadow:0 6px 18px rgba(0,0,0,.45)">'
+           'background:#262a32;color:#f4f5f7;font:600 13px system-ui,sans-serif;text-decoration:none;box-shadow:0 6px 18px rgba(0,0,0,.45)">'
            '← Zurück zu Homie</a>')
 
 
@@ -527,7 +527,7 @@ def _karten(app: web.Application) -> list[dict]:
         karten.append({
             "id": d["id"], "name": d["name"], "zustand": d["zustand"], "adresse": d["adresse"],
             "geraet": d["details"].get("geraet", ""),
-            "beschreibung": e.beschreibung if e else d["art"], "farbe": e.farbe if e else "#8b7cff",
+            "beschreibung": e.beschreibung if e else d["art"], "farbe": e.farbe if e else "#8e4ec6",
             "felder": e.felder if e else (), "schaltet_frei": e.schaltet_frei if e else "",
             "von_hand": d["details"].get("quelle") == "hand",
             "vermisst": bool(stand) and d["details"].get("quelle") != "hand" and d["details"].get("gesehen", 0) < stand.get("zeit", 0),
@@ -541,7 +541,7 @@ def _beispiele(app: web.Application) -> list[dict]:
     except (OSError, ValueError, KeyError):
         return []
     return [{
-        "id": 0, "name": d["name"], "zustand": d["zustand"], "adresse": d["adresse"], "geraet": "", "farbe": d.get("farbe", "#8b7cff"),
+        "id": 0, "name": d["name"], "zustand": d["zustand"], "adresse": d["adresse"], "geraet": "", "farbe": d.get("farbe", "#8e4ec6"),
         "beschreibung": d["details"].get("beschreibung", ""), "felder": (), "braucht": d["details"].get("braucht", ""),
         "schaltet_frei": d["details"].get("schaltet_frei", ""), "vermisst": False, "von_hand": False,
     } for d in roh]

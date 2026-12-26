@@ -1,0 +1,45 @@
+/* Der eine Farb- und Schriftsatz von Homie. Alle anderen Gestaltungsdateien nennen nur diese Namen, nie eigene Werte.
+   Grundsätze: Anthrazit und warmes Papier tragen die Seite; Farbe hat immer eine Aufgabe. Sechs Farben in fester Reihenfolge, als harte
+   Blöcke nebeneinander, nie ineinander verlaufend. Hell oder dunkel folgt dem Gerät. */
+:root {
+  /* Das Zeichen: ein Haus aus den sechs Streifen */
+  --zeichen: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 48 48%22%3E%3Cpath fill=%22%23e5484d%22 d=%22M0 22L8 15.67V45H0Z%22/%3E%3Cpath fill=%22%23f76b15%22 d=%22M8 15.67L16 9.333V45H8Z%22/%3E%3Cpath fill=%22%23ffc53d%22 d=%22M16 9.333L24 3V45H16Z%22/%3E%3Cpath fill=%22%2330a46c%22 d=%22M24 3L32 9.333V45H24Z%22/%3E%3Cpath fill=%22%230090ff%22 d=%22M32 9.333L40 15.67V45H32Z%22/%3E%3Cpath fill=%22%238e4ec6%22 d=%22M40 15.67L48 22V45H40Z%22/%3E%3C/svg%3E");
+  /* Flächenfarben: in beiden Ansichten gleich. Schrift darauf ist immer Tinte (--auf-farbe). */
+  --rot: #e5484d; --orange: #f76b15; --gelb: #ffc53d; --gruen: #30a46c; --blau: #0090ff; --lila: #8e4ec6; --auf-farbe: #242528;
+  --streifen: linear-gradient(90deg, var(--rot) 0 16.667%, var(--orange) 0 33.333%, var(--gelb) 0 50%, var(--gruen) 0 66.667%, var(--blau) 0 83.333%, var(--lila) 0);
+
+  --bg: #f5f2ec; --surface: #fffefb; --surface-2: #ebe7df; --surface-strong: #f9f7f2; --feld: #fffefb; --schwebe: #fffefb;
+  --text: #2a2b2e; --muted: #5a5853; --faint: #6b6862;
+  --border: rgba(42, 43, 46, 0.10); --border-strong: rgba(42, 43, 46, 0.26); --line: rgba(42, 43, 46, 0.12); --glas-kante: rgba(42, 43, 46, 0.14);
+  /* Schriftfarben: dieselben sechs Töne, so weit abgedunkelt, dass kleine Schrift lesbar bleibt. Messing für leise Beschriftung. */
+  --rot-t: #bd272c; --orange-t: #a94000; --gelb-t: #805000; --gruen-t: #1a6d46; --blau-t: #0b5cb5; --lila-t: #7a3fac; --messing: #c8a26a; --messing-t: #7d5e2b;
+  --kopf: #34363a; --kopf-text: #f5f1e9; --kopf-leise: #cdc8bd; --kante: rgba(255, 255, 255, 0.7);
+  --schatten: 0 1px 2px rgba(42, 43, 46, 0.05), 0 10px 24px -18px rgba(42, 43, 46, 0.22); --schatten-hoch: 0 20px 46px -16px rgba(42, 43, 46, 0.32);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  /* Anthrazit, nie Schwarz; Schrift in warmem Cremeweiß, nie reines Weiß */
+  :root {
+    --bg: #2a2b2e; --surface: #34363a; --surface-2: #42444a; --surface-strong: #2f3034; --feld: #2c2d30; --schwebe: #3a3c41;
+    --text: #f3efe7; --muted: #cbc6bc; --faint: #b8b3a9;
+    --border: rgba(243, 239, 231, 0.09); --border-strong: rgba(243, 239, 231, 0.26); --line: rgba(243, 239, 231, 0.12); --glas-kante: rgba(243, 239, 231, 0.15);
+    --rot-t: #ffa19d; --orange-t: #ffad70; --gelb-t: #ffcf52; --gruen-t: #6bdca4; --blau-t: #8fc6ff; --lila-t: #dab2ff; --messing-t: #dcb983;
+    --kopf: #3d3f45; --kopf-text: #f5f1e9; --kopf-leise: #cbc6bc; --kante: rgba(255, 255, 255, 0.07);
+    --schatten: 0 1px 2px rgba(20, 20, 22, 0.18), 0 14px 30px -20px rgba(20, 20, 22, 0.55); --schatten-hoch: 0 22px 50px -16px rgba(20, 20, 22, 0.7);
+    color-scheme: dark;
+  }
+}
+:root {
+  /* Bedeutung */
+  --good: var(--gruen-t); --warn: var(--gelb-t); --bad: var(--rot-t); --accent: var(--blau-t); --idle: var(--faint); --none: var(--faint);
+  --knopf: var(--text); --auf-knopf: var(--bg); --verweis: var(--blau-t);
+  /* ältere Namen, die Seiten und Skripte noch verwenden */
+  --teal: var(--gruen-t); --sky: var(--blau-t); --pink: var(--rot-t); --lime: var(--gelb-t);
+  --k-cloud: var(--faint); --k-gateway: var(--blau); --k-host: var(--lila); --k-vm: var(--rot); --k-service: var(--gruen); --k-client: var(--orange); --k-device: var(--gelb);
+  --p0: var(--lila); --p1: var(--gruen); --p2: var(--blau); --p3: var(--faint); --p4: var(--rot);
+  --glas: var(--surface); --shadow: inset 0 1px 0 var(--kante), var(--schatten); --unscharf: none; --radius: 14px; --menue: 58px;
+  --schrift: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; --titel: "Inter Display", var(--schrift);
+  --body: var(--schrift); --display: var(--titel);
+}
+body::before { content: ""; position: fixed; inset: 0 0 auto 0; z-index: 70; height: calc(4px + env(safe-area-inset-top, 0px)); background: var(--streifen); pointer-events: none; }
+::selection { background: var(--gelb); color: var(--auf-farbe); }

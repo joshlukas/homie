@@ -7,9 +7,10 @@ self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
 const seite = (titel, inhalt, status, skript = "", marke = "") => new Response(`<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#121428"><title>Homie – Eingang</title><style>:root{color-scheme:dark}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:18px;box-sizing:border-box;background:#121428;color:#eef0ff;font:16px/1.5 system-ui,sans-serif}
-main{max-width:460px;width:100%;box-sizing:border-box;padding:28px 22px;border-radius:18px;background:#1c1f3d;border:1px solid rgba(255,255,255,.13);text-align:center}h1{margin:0;font-size:24px;line-height:1.2}p{color:#b3b8dd}
-ul{list-style:none;margin:18px 0;padding:12px 14px;border-radius:12px;background:#121428;text-align:left;overflow-wrap:anywhere}a{display:inline-block;margin-top:8px;padding:12px 22px;border-radius:999px;background:#6a5cff;color:#fff;font-weight:600;text-decoration:none}</style></head>
+<title>Homie – Eingang</title><style>:root{color-scheme:light dark;--b:#f5f2ec;--f:#fffefb;--t:#2a2b2e;--l:#5a5853;--r:rgba(42,43,46,.14)}@media(prefers-color-scheme:dark){:root{--b:#2a2b2e;--f:#34363a;--t:#f3efe7;--l:#cbc6bc;--r:rgba(243,239,231,.15)}}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:18px;box-sizing:border-box;background:linear-gradient(90deg,#e5484d 0 16.667%,#f76b15 0 33.333%,#ffc53d 0 50%,#30a46c 0 66.667%,#0090ff 0 83.333%,#8e4ec6 0) top/100% 4px no-repeat var(--b);color:var(--t);font:16px/1.5 system-ui,sans-serif}
+main{max-width:460px;width:100%;box-sizing:border-box;padding:28px 22px;border-radius:14px;background:var(--f);border:1px solid var(--r);text-align:center}h1{margin:0;font-size:24px;line-height:1.2}p{color:var(--l)}
+ul{list-style:none;margin:18px 0;padding:12px 14px;border-radius:10px;background:var(--b);text-align:left;overflow-wrap:anywhere}a{display:inline-block;margin-top:8px;padding:12px 22px;border-radius:999px;background:var(--t);color:var(--b);font-weight:600;text-decoration:none}</style></head>
 <body><main><h1>${titel}</h1>${inhalt}</main>${skript ? `<script nonce="${marke}">${skript}</script>` : ""}</body></html>`, {status, headers: {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
   "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'" + (marke ? `; script-src 'nonce-${marke}'` : "")}});
 

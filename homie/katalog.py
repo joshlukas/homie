@@ -27,7 +27,7 @@ class Eintrag:
     pfad: str = "/"           # Seite, die zum Erkennen gelesen wird
     felder: tuple[Feld, ...] = ()
     schaltet_frei: str = ""
-    farbe: str = "#8b7cff"
+    farbe: str = "#8e4ec6"
     karte: bool = True        # False: erscheint nur im Netzplan, nicht als Karte zum Verbinden
 
 
@@ -41,29 +41,29 @@ KATALOG: tuple[Eintrag, ...] = (
             Feld("token-id", "Token-ID", geheim=False, hinweis="Form: benutzer@bereich!name – Datacenter → Permissions → API Tokens. Zum Lesen genügt die Rolle PVEAuditor."),
             Feld("token", "Token-Geheimnis", hinweis="wird beim Anlegen des Tokens einmal angezeigt"),
         ),
-        schaltet_frei="VMs im Netzplan, Pläne für neue VMs", farbe="#c77dff",
+        schaltet_frei="VMs im Netzplan, Pläne für neue VMs", farbe="#8e4ec6",
     ),
     Eintrag(
         "homeassistant", "homeassistant", "Home Assistant", "Smart-Home-Zentrale",
         (8123, 80), ("<title>home assistant</title>",),
         felder=(Feld("token", _BESCHRIFTUNG, hinweis="Profil → Sicherheit → Langlebige Zugriffstoken"),),
-        schaltet_frei="Heute, Gesundheit", farbe="#3ddc97",
+        schaltet_frei="Heute, Gesundheit", farbe="#30a46c",
     ),
     Eintrag(
         "ollama", "ki-lokal", "Ollama", "Lokale KI für Text und Sprache",
-        (11434,), ("ollama is running",), farbe="#2fd4c4",
+        (11434,), ("ollama is running",), farbe="#30a46c",
     ),
     Eintrag(
         "notizdienst", "assistent", "Notiz-Assistent", "Eigener Dienst: Sprachnotizen mit lokaler KI, Kontoumsätze",
         (8099,), ('"fehler": "nicht angemeldet"',), pfad="/api/eintraege",
         felder=(Feld("token", "Schlüssel des Dienstes", hinweis="steht in der Einstellungsdatei des Dienstes (API_TOKEN)"),),
-        schaltet_frei="Aufnahme, Geld, Gedächtnis, Assistent; mehr in Gesundheit", farbe="#2fd4c4",
+        schaltet_frei="Aufnahme, Geld, Gedächtnis, Assistent; mehr in Gesundheit", farbe="#30a46c",
     ),
     Eintrag(
         "paperless", "dokumente", "Paperless-ngx", "Dokumentenarchiv",
         (8000, 8010), ("paperless-ngx",),
         felder=(Feld("token", "API-Token", hinweis="Mein Profil → API-Token; am besten ein Konto, das nur lesen darf"),),
-        schaltet_frei="Dokumente", farbe="#5b9dff",
+        schaltet_frei="Dokumente", farbe="#0090ff",
     ),
     Eintrag(
         "nextcloud", "kalender", "Nextcloud", "Kalender, Aufgaben und Dateien",
@@ -72,34 +72,34 @@ KATALOG: tuple[Eintrag, ...] = (
             Feld("benutzer", "Benutzername", geheim=False),
             Feld("app-passwort", "App-Passwort", hinweis="Einstellungen → Sicherheit → Geräte & Sitzungen → Neues App-Passwort"),
         ),
-        farbe="#ff5fa2",
+        farbe="#e5484d",
     ),
     Eintrag(
         "firefly", "finanzen", "Firefly III", "Haushaltsbuch",
         (8080, 80), ("firefly iii",),
         felder=(Feld("token", "Persönlicher Zugriffstoken", hinweis="Optionen → Profil → OAuth → Persönliche Zugriffstoken"),),
-        farbe="#ffc46b",
+        farbe="#ffc53d",
     ),
     Eintrag(
         "portainer", "docker-verwaltung", "Portainer", "Verwaltung für Docker-Container",
         (9000, 9443), ("<title>portainer</title>", "portainer.io"),
         felder=(Feld("token", "API-Schlüssel", hinweis="Mein Konto → Access tokens"),),
-        schaltet_frei="Netzplan mit Stacks", farbe="#5b9dff",
+        schaltet_frei="Netzplan mit Stacks", farbe="#0090ff",
     ),
     Eintrag(
         "immich", "fotos", "Immich", "Fotosammlung",
         (2283,), ('"res":"pong"',), pfad="/api/server/ping",
-        felder=(Feld("token", "API-Schlüssel", hinweis="Kontoeinstellungen → API-Schlüssel"),), farbe="#ff8a6b",
+        felder=(Feld("token", "API-Schlüssel", hinweis="Kontoeinstellungen → API-Schlüssel"),), farbe="#f76b15",
     ),
-    Eintrag("jellyfin", "medien", "Jellyfin", "Filme, Serien und Musik", (8096,), ('"productname":"jellyfin',), pfad="/System/Info/Public", farbe="#a36bff"),
-    Eintrag("plex", "medien", "Plex", "Filme, Serien und Musik", (32400,), ("<mediacontainer",), pfad="/identity", farbe="#ffc46b"),
-    Eintrag("pihole", "dns", "Pi-hole", "Werbefilter für das Heimnetz", (80, 8080), ("pi-hole",), pfad="/admin/", farbe="#ff6b8b"),
-    Eintrag("adguard", "dns", "AdGuard Home", "Werbefilter für das Heimnetz", (3000, 80), ("adguard home",), farbe="#3ddc97"),
-    Eintrag("npm", "proxy", "Nginx Proxy Manager", "Leitet Namen auf Dienste weiter", (81,), ("nginx proxy manager",), farbe="#ff8a6b"),
-    Eintrag("vaultwarden", "passwoerter", "Vaultwarden", "Passwort-Tresor", (80, 8085, 8080), ("vaultwarden",), farbe="#5b9dff"),
-    Eintrag("unifi", "router", "UniFi", "Router und Netzwerkverwaltung", (443, 8443, 80), ("<title>unifi os</title>", "<title>unifi network</title>"), farbe="#5b9dff"),
+    Eintrag("jellyfin", "medien", "Jellyfin", "Filme, Serien und Musik", (8096,), ('"productname":"jellyfin',), pfad="/System/Info/Public", farbe="#8e4ec6"),
+    Eintrag("plex", "medien", "Plex", "Filme, Serien und Musik", (32400,), ("<mediacontainer",), pfad="/identity", farbe="#ffc53d"),
+    Eintrag("pihole", "dns", "Pi-hole", "Werbefilter für das Heimnetz", (80, 8080), ("pi-hole",), pfad="/admin/", farbe="#e5484d"),
+    Eintrag("adguard", "dns", "AdGuard Home", "Werbefilter für das Heimnetz", (3000, 80), ("adguard home",), farbe="#30a46c"),
+    Eintrag("npm", "proxy", "Nginx Proxy Manager", "Leitet Namen auf Dienste weiter", (81,), ("nginx proxy manager",), farbe="#f76b15"),
+    Eintrag("vaultwarden", "passwoerter", "Vaultwarden", "Passwort-Tresor", (80, 8085, 8080), ("vaultwarden",), farbe="#0090ff"),
+    Eintrag("unifi", "router", "UniFi", "Router und Netzwerkverwaltung", (443, 8443, 80), ("<title>unifi os</title>", "<title>unifi network</title>"), farbe="#0090ff"),
     Eintrag("unifi-kamera", "kamera", "UniFi-Kamera", "Überwachungskamera", (80, 443), ("<title>unifi protect</title>",), karte=False),
-    Eintrag("fritzbox", "router", "FRITZ!Box", "Router", (80, 443), ("fritz!box",), farbe="#ff6b8b"),
+    Eintrag("fritzbox", "router", "FRITZ!Box", "Router", (80, 443), ("fritz!box",), farbe="#e5484d"),
 )
 
 # Ports ohne Webseite: hier genügt, dass der Port offen ist.

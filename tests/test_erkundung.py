@@ -649,7 +649,7 @@ class Erkunden(unittest.IsolatedAsyncioTestCase):
         r = await self.c.get(f"/blueprint/plan/inhalt?marke={marke}")
         inhalt = await r.text()
         self.assertEqual(r.status, 200)
-        for erwartet in ("Mein Plan", "Abschnitt", 'target="_blank" rel="noopener noreferrer" href="http://192.0.2.9:8080/"', "/static/schrift/outfit-latin.woff2"):
+        for erwartet in ("Mein Plan", "Abschnitt", 'target="_blank" rel="noopener noreferrer" href="http://192.0.2.9:8080/"', "/static/schrift/inter-regular.woff2"):
             self.assertIn(erwartet, inhalt)
         # die Sprungleiste des Plans klebt im Rahmen ganz oben (ohne Platz für ein Menü) und Abschnitte landen frei darunter
         for erwartet in (".nav { top: 0 !important", "scroll-margin-top: 76px !important", ".wrap { padding-top: 26px !important"):
@@ -664,7 +664,7 @@ class Erkunden(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("X-Frame-Options", r.headers)
         self.assertEqual((await self.c.get(f"/api/dienste?marke={marke}")).status, 401)           # die Marke öffnet sonst nichts
         self.assertEqual((await self.c.get(f"/s/notizen?marke={marke}", allow_redirects=False)).status, 303)
-        self.assertEqual((await self.c.get("/static/schrift/outfit-latin.woff2")).headers["Access-Control-Allow-Origin"], "*")
+        self.assertEqual((await self.c.get("/static/schrift/inter-regular.woff2")).headers["Access-Control-Allow-Origin"], "*")
         await self.c.post("/login", data={"passwort": PW}, allow_redirects=False)
         r = await self.c.get("/s/notizen")                                                         # weitere eigene Seiten: wie bisher abgeschottet
         self.assertIn("Notizen", await r.text())

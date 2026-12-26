@@ -102,8 +102,8 @@ class Web(unittest.IsolatedAsyncioTestCase):
         self.assertIn('href="/static/schrift/schrift.css?v=', text)
         r = await self.c.get("/static/schrift/schrift.css")
         regeln = await r.text()
-        self.assertEqual((r.status, regeln.count("@font-face"), "http" in regeln), (200, 4, False))
-        for datei in ("outfit-latin.woff2", "plus-jakarta-sans-latin.woff2"):
+        self.assertEqual((r.status, regeln.count("@font-face"), "http" in regeln), (200, 12, False))
+        for datei in ("inter-regular.woff2", "interdisplay-bold.woff2"):
             r = await self.c.get(f"/static/schrift/{datei}")
             self.assertEqual((r.status, (await r.read())[:4]), (200, b"wOF2"))
         # frühere Adressen (Lesezeichen, App-Symbol) führen zur heutigen Seite – auch sie nur mit Anmeldung

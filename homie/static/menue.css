@@ -7,50 +7,50 @@ nav.menue {
   position: fixed; inset: 0 0 auto 0; z-index: 60; box-sizing: border-box; height: calc(58px + env(safe-area-inset-top, 0px)); margin: 0;
   padding: env(safe-area-inset-top, 0px) max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px));
   display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px;
-  background: rgba(18, 21, 46, 0.94); border: 0; border-bottom: 1px solid rgba(255, 255, 255, 0.13); border-radius: 0; box-shadow: none;
-  font: 600 13.5px/1.5 "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #c3c7de;
+  background: var(--surface); border: 0; border-bottom: 1px solid color-mix(in srgb, var(--text) 13%, transparent); border-radius: 0; box-shadow: none;
+  font: 600 13.5px/1.5 var(--schrift); color: var(--muted);
 }
 nav.menue svg { display: none; width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-nav.menue .marke { display: inline-flex; align-items: center; gap: 10px; justify-self: start; color: #f6f7fd; text-decoration: none;
-  font: 700 16px/1.5 "Outfit", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.01em; }
-nav.menue .marke i { display: block; width: 26px; height: 26px; border-radius: 8px; background: linear-gradient(120deg, #6a5cff 0%, #c05cff 45%, #ff5fa2 75%, #ff8a6b 100%); }
+nav.menue .marke { display: inline-flex; align-items: center; gap: 10px; justify-self: start; color: var(--text); text-decoration: none;
+  font: 700 17px/1.5 var(--titel); letter-spacing: -0.01em; }
+nav.menue .marke i { display: block; width: 26px; height: 26px; background: var(--zeichen) center / contain no-repeat; }
 nav.menue .marke span { background: none; color: inherit; }
-nav.menue .tabs { display: flex; gap: 2px; padding: 4px; margin: 0; order: 0; overflow: visible; border-radius: 999px; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.12); box-shadow: none; }
+nav.menue .tabs { display: flex; gap: 2px; padding: 4px; margin: 0; order: 0; overflow: visible; border-radius: 999px; background: color-mix(in srgb, var(--text) 7%, transparent); border: 1px solid color-mix(in srgb, var(--text) 12%, transparent); box-shadow: none; }
 nav.menue details { position: relative; margin: 0; padding: 0; border: 0; background: none; }
 nav.menue summary { list-style: none; cursor: pointer; }
 nav.menue summary::-webkit-details-marker { display: none; }
 nav.menue summary::before, nav.menue summary::after { content: none; }
 nav.menue .tabs > a, nav.menue .weitere > summary { display: block; padding: 8px 16px; border-radius: 999px; border: 0; background: none; box-shadow: none; transform: none;
-  color: #c3c7de; font: inherit; letter-spacing: 0; text-decoration: none; white-space: nowrap; }
-nav.menue .tabs > a:hover, nav.menue .weitere > summary:hover { color: #f6f7fd; }
-nav.menue .tabs > a[aria-current="page"], nav.menue .weitere:has([aria-current]) > summary { background: #6a5cff; color: #fff; box-shadow: none; }
+  color: var(--muted); font: inherit; letter-spacing: 0; text-decoration: none; white-space: nowrap; }
+nav.menue .tabs > a:hover, nav.menue .weitere > summary:hover { color: var(--text); }
+nav.menue .tabs > a[aria-current="page"], nav.menue .weitere:has([aria-current]) > summary { background: var(--knopf); color: var(--auf-knopf); box-shadow: none; }
 nav.menue .plus { justify-self: end; }
-nav.menue .plus > summary { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 16px 0 12px; border-radius: 999px; color: #fff; font: inherit; background: linear-gradient(120deg, #6a5cff, #c05cff); }
+nav.menue .plus > summary { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 16px 0 12px; border-radius: 999px; color: var(--auf-knopf); font: inherit; background: var(--knopf); }
 nav.menue .plus > summary svg { display: block; width: 18px; height: 18px; stroke-width: 2.4; }
-nav.menue :is(a, summary, button):focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-nav.menue .menueblatt { position: absolute; top: calc(100% + 12px); right: 0; min-width: 210px; padding: 6px; border-radius: 16px; background: #1c2044; border: 1px solid rgba(255, 255, 255, 0.16); box-shadow: 0 24px 50px -18px rgba(3, 4, 18, 0.95); }
+nav.menue :is(a, summary, button):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+nav.menue .menueblatt { position: absolute; top: calc(100% + 12px); right: 0; min-width: 210px; padding: 6px; border-radius: 16px; background: var(--schwebe); border: 1px solid color-mix(in srgb, var(--text) 16%, transparent); box-shadow: 0 24px 50px -18px rgba(3, 4, 18, 0.95); }
 nav.menue .menueblatt :is(a, button) { display: block; box-sizing: border-box; width: 100%; min-height: 0; margin: 0; padding: 11px 14px; border: 0; border-radius: 11px; background: none; box-shadow: none; transform: none; filter: none;
-  color: #f6f7fd; font: 600 14.5px/1.4 "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif; text-align: left; text-decoration: none; cursor: pointer; }
-nav.menue .menueblatt :is(a, button):hover { background: rgba(255, 255, 255, 0.08); }
-nav.menue .menueblatt a[aria-current="page"] { color: #b9b0ff; }
-nav.menue .abmelden { margin: 5px 0 0; padding: 5px 0 0; border-top: 1px solid rgba(255, 255, 255, 0.12); }
-nav.menue .abmelden button { color: #a9aed0; }
+  color: var(--text); font: 600 14.5px/1.4 var(--schrift); text-align: left; text-decoration: none; cursor: pointer; }
+nav.menue .menueblatt :is(a, button):hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+nav.menue .menueblatt a[aria-current="page"] { color: var(--text); }
+nav.menue .abmelden { margin: 5px 0 0; padding: 5px 0 0; border-top: 1px solid color-mix(in srgb, var(--text) 12%, transparent); }
+nav.menue .abmelden button { color: var(--muted); }
 nav.menue .eingangmeldung { position: absolute; top: calc(100% + 10px); right: 16px; left: auto; margin: 0; max-width: min(360px, calc(100vw - 32px)); padding: 11px 15px; border-radius: 13px;
-  background: #1c2044; border: 1px solid rgba(255, 255, 255, 0.16); color: #f6f7fd; font-weight: 500; }
+  background: var(--schwebe); border: 1px solid color-mix(in srgb, var(--text) 16%, transparent); color: var(--text); font-weight: 500; }
 nav.menue .eingangmeldung[hidden], nav.menue:has(details[open]) .eingangmeldung { display: none; }
-nav.menue .eingangmeldung.gut { border-color: #3ddc97; } nav.menue .eingangmeldung.schlecht { border-color: #ff6b8b; }
+nav.menue .eingangmeldung.gut { border-color: var(--gruen-t); } nav.menue .eingangmeldung.schlecht { border-color: var(--rot-t); }
 
 /* Unterseiten innerhalb eines Menüpunkts (Blueprint, Gedächtnis, Gesundheit) */
-.unterband { display: inline-flex; gap: 2px; padding: 4px; margin: 0 0 16px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.13); max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.unterband { display: inline-flex; gap: 2px; padding: 4px; margin: 0 0 16px; border-radius: 999px; background: color-mix(in srgb, var(--text) 6%, transparent); border: 1px solid color-mix(in srgb, var(--text) 13%, transparent); max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .unterband::-webkit-scrollbar { display: none; }
-.unterband a { flex: none; padding: 7px 16px; border-radius: 999px; color: #b3b8dd; font-size: 13.5px; font-weight: 600; text-decoration: none; }
+.unterband a { flex: none; padding: 7px 16px; border-radius: 999px; color: var(--muted); font-size: 13.5px; font-weight: 600; text-decoration: none; }
 .kopf > .unterband { display: flex; width: fit-content; margin: 12px 0 0; }
-.unterband a:hover { color: #eef0ff; text-decoration: none; }
-.unterband a[aria-current="page"] { background: #6a5cff; color: #fff; }
+.unterband a:hover { color: var(--text); text-decoration: none; }
+.unterband a[aria-current="page"] { background: var(--knopf); color: var(--auf-knopf); }
 
 @media (max-width: 760px) {
   body:has(> nav.menue) { padding-top: calc(12px + env(safe-area-inset-top, 0px)) !important; padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px)) !important; }
-  nav.menue { inset: auto 0 0 0; height: calc(62px + env(safe-area-inset-bottom, 0px)); padding: 0 6px env(safe-area-inset-bottom, 0px); display: grid; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; background: #12152e; border-bottom: 0; border-top: 1px solid rgba(255, 255, 255, 0.13); }
+  nav.menue { inset: auto 0 0 0; height: calc(62px + env(safe-area-inset-bottom, 0px)); padding: 0 6px env(safe-area-inset-bottom, 0px); display: grid; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; background: var(--surface); border-bottom: 0; border-top: 1px solid color-mix(in srgb, var(--text) 13%, transparent); }
   nav.menue .marke { display: none; }
   nav.menue .tabs { display: contents; }
   nav.menue svg, nav.menue .plus > summary svg { display: block; width: 23px; height: 23px; }
@@ -59,7 +59,7 @@ nav.menue .eingangmeldung.gut { border-color: #3ddc97; } nav.menue .eingangmeldu
   nav.menue .tabs > a.dokumente { order: 3; }
   nav.menue .weitere { order: 4; position: static; }
   nav.menue .tabs > a, nav.menue .weitere > summary { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 2px; border-radius: 12px; font-size: 11.5px; }
-  nav.menue .tabs > a[aria-current="page"], nav.menue .weitere:has([aria-current]) > summary { background: none; color: #b9b0ff; }
+  nav.menue .tabs > a[aria-current="page"], nav.menue .weitere:has([aria-current]) > summary { background: none; color: var(--text); }
   nav.menue .plus > summary { width: 46px; height: 46px; padding: 0; margin: 0 auto; justify-content: center; border-radius: 50%; }
   nav.menue .plus > summary span { display: none; }
   nav.menue .menueblatt { top: auto; bottom: calc(100% + 8px); right: 10px; left: 10px; }
@@ -68,6 +68,10 @@ nav.menue .eingangmeldung.gut { border-color: #3ddc97; } nav.menue .eingangmeldu
 }
 
 /* Dateien auf eine Seite ziehen: Fläche zum Loslassen (static/eingang.js) */
-.eingangflaeche { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: rgba(14, 16, 38, 0.82); pointer-events: none; color: #f6f7fd; }
-.eingangflaeche div { width: min(620px, 80vw); padding: 70px 20px; text-align: center; border: 2px dashed #a99fff; border-radius: 26px; background: #1f1f4d; }
-.eingangflaeche b { display: block; font-size: 28px; font-weight: 700; } .eingangflaeche span { color: #b3b8dd; }
+.eingangflaeche { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: color-mix(in srgb, #232427 78%, transparent); pointer-events: none; color: #f3efe7; }
+.eingangflaeche div { width: min(620px, 80vw); padding: 70px 20px; text-align: center; border: 2px dashed #cbc6bc; border-radius: 20px; background: #34363a; }
+.eingangflaeche b { display: block; font-size: 28px; font-weight: 700; } .eingangflaeche span { color: #cbc6bc; }
+
+/* Der offene Bereich trägt seine Farbe im Symbol (Handy) */
+nav.menue .tabs > a.tag[aria-current="page"] svg { color: var(--gelb-t); } nav.menue .tabs > a.finanzen[aria-current="page"] svg { color: var(--gruen-t); }
+nav.menue .tabs > a.dokumente[aria-current="page"] svg { color: var(--blau-t); }

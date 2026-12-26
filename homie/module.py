@@ -27,7 +27,7 @@ class Modul:
     beschreibung: str
     braucht: tuple[Bedarf, ...] = ()
     kern: bool = False             # Kern-Module sind immer da (Eingang, Blueprint, Onboarding)
-    farbe: str = "#8b7cff"
+    farbe: str = "#8e4ec6"
     menue: bool = True             # False: kein eigener Menüpunkt – die Seite gehört zu einem anderen (siehe ziel)
     ziel: str = ""                 # abweichende Adresse der Seite
     platz: str = "mehr"            # wo im Menü: "haupt" (immer sichtbar), "mehr" (aufklappbar) oder "plus" (steckt im Plus-Knopf)
@@ -55,31 +55,31 @@ class ModulStand:
 MODULE: tuple[Modul, ...] = (
     Modul(
         "tag", "Heute", "Was noch frei ist, was ansteht und was auf ein Ja oder Nein wartet.",
-        (Bedarf("homeassistant", "Home Assistant (kennt Kalender, Aufgaben und Wetter)", ("token",)),), farbe="#ff5fa2", platz="haupt",
+        (Bedarf("homeassistant", "Home Assistant (kennt Kalender, Aufgaben und Wetter)", ("token",)),), farbe="#ffc53d", platz="haupt",
     ),
     Modul(
         "aufnahme", "Aufnahme", "Sprachnotizen aufnehmen; eine lokale KI schreibt mit und ordnet ein.",
-        (Bedarf("assistent", "ein Notiz-Assistent (eigener Dienst, der Sprachnotizen verschriftlicht)", ("token",)),), farbe="#2fd4c4", platz="plus",
+        (Bedarf("assistent", "ein Notiz-Assistent (eigener Dienst, der Sprachnotizen verschriftlicht)", ("token",)),), farbe="#8e4ec6", platz="plus",
     ),
     Modul(
         "gedaechtnis", "Gedächtnis", "Fragen an die eigenen Notizen, Dokumente und das Profil stellen.",
-        (Bedarf("assistent", "ein Notiz-Assistent (eigener Dienst, mit Gedächtnis)", ("token",)),), farbe="#7aa2ff",
+        (Bedarf("assistent", "ein Notiz-Assistent (eigener Dienst, mit Gedächtnis)", ("token",)),), farbe="#8e4ec6",
     ),
     Modul(
         "gesundheit", "Gesundheit", "Schlaf, Bewegung und Messwerte im Verlauf.",
-        (Bedarf("homeassistant", "Home Assistant (mit der Handy-App, die Gesundheitswerte meldet)", ("token",)),), farbe="#3ddc97",
+        (Bedarf("homeassistant", "Home Assistant (mit der Handy-App, die Gesundheitswerte meldet)", ("token",)),), farbe="#e5484d",
     ),
     Modul(
         "finanzen", "Geld", "Kontostand, Ausgaben und Ausblick auf den Monat.",
-        (Bedarf("assistent", "ein Notiz-Assistent (eigener Dienst, der Kontoumsätze auswertet)", ("token",)),), farbe="#ffc46b", platz="haupt",
+        (Bedarf("assistent", "ein Notiz-Assistent (eigener Dienst, der Kontoumsätze auswertet)", ("token",)),), farbe="#30a46c", platz="haupt",
     ),
     Modul(
         "dokumente", "Dokumente", "Post und Unterlagen durchsuchen, Fristen im Blick.",
-        (Bedarf("dokumente", "ein Dokumentenarchiv (z. B. Paperless-ngx)", ("token",)),), farbe="#5b9dff", platz="haupt",
+        (Bedarf("dokumente", "ein Dokumentenarchiv (z. B. Paperless-ngx)", ("token",)),), farbe="#0090ff", platz="haupt",
     ),
     Modul(
         "netzplan", "Netzplan", "Alle Geräte und Dienste im Heimnetz als Plan.",
-        (Bedarf("*", "mindestens ein gefundenes Gerät (nach der ersten Erkundung)", zustand="gefunden"),), farbe="#c77dff",
+        (Bedarf("*", "mindestens ein gefundenes Gerät (nach der ersten Erkundung)", zustand="gefunden"),), farbe="#0090ff",
         menue=False, ziel="/blueprint/netz",
     ),
     Modul(
@@ -87,7 +87,7 @@ MODULE: tuple[Modul, ...] = (
         (Bedarf("assistent", "ein Notiz-Assistent (eigener Dienst)", ("token",)),), farbe="#a36bff",
         menue=False, ziel="/blueprint/assistent",
     ),
-    Modul("eingang", "Eingang", "Texte, Links und Dateien ablegen; die Originale bleiben unverändert erhalten.", kern=True),
+    Modul("eingang", "Eingang", "Texte, Links und Dateien ablegen; die Originale bleiben unverändert erhalten.", kern=True, farbe="#f76b15"),
     Modul("blueprint", "Blueprint", "Dein Heimnetz an einem Ort: eigener Plan, Zustand der Dienste, Netzplan und Assistent.", kern=True),
     Modul("onboarding", "Onboarding", "Dienste finden, verbinden und Module freischalten.", kern=True),
 )
