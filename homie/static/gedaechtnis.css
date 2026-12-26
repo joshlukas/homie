@@ -1,19 +1,15 @@
-/* Gedächtnis – Fragefeld, Antworten mit Fundstellen, getippte Notiz */
+/* Gedächtnis – Fragefeld, Antworten mit Fundstellen */
 .gedaechtnis main > :not(.kopf) { max-width: 788px; }
 .gedaechtnis .stand { margin-top: 10px; }
 .fragefeld { padding: 18px; }
 .fragefeld label { margin-top: 0; }
 .fragefeld .reihe { display: flex; flex-wrap: nowrap; gap: 10px; align-items: center; margin: 0; }
 .fragefeld .reihe input { flex: 1; min-width: 0; }
-.fragefeld .reihe.unten { justify-content: space-between; margin-top: 12px; align-items: flex-start; }
 .fragefeld button { flex: none; }
-.fragefeld textarea { display: block; width: 100%; min-height: 110px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--glas-kante);
-  background: var(--feld); color: var(--text); font: 16px/1.5 var(--schrift); resize: vertical; }
 .fragefeld ::placeholder { color: var(--faint); }
 .lage { color: var(--faint); font-size: 13.5px; min-height: 20px; }
 #fragelage:empty { display: none; }
 #fragelage { margin-top: 10px; color: var(--warn); }
-.lage.gut { color: var(--good); } .lage.warn { color: var(--warn); } .lage.schlecht { color: var(--bad); }
 
 #antworten { display: flex; flex-direction: column; gap: 14px; margin-top: 16px; }
 .antwort { padding: 18px 20px; }
@@ -46,5 +42,4 @@
 
 @media (max-width: 560px) {
   .fragefeld .reihe, .nachfragen { flex-direction: column; align-items: stretch; }
-  .fragefeld .reihe.unten { flex-direction: column-reverse; }
 }

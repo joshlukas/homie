@@ -389,7 +389,7 @@ async def api_lage_bekannt(request: web.Request) -> web.Response:
 
 
 async def uebersicht(request: web.Request) -> web.Response:
-    """Startseite: alle Dienste mit ihrem Zustand in diesem Augenblick (ein lesender Abruf je Dienst)."""
+    """Blueprint → Dienste: alle Dienste mit ihrem Zustand in diesem Augenblick (ein lesender Abruf je Dienst)."""
     app = request.app
     karten = _geprueft(app)
     async with lage.pruefsitzung() as s:
@@ -553,7 +553,7 @@ def _beispiele(app: web.Application) -> list[dict]:
     } for d in roh]
 
 
-async def onboarding(request: web.Request, status: int = 200, kartenfehler: dict | None = None, hand: str = "",
+async def onboarding(request: web.Request, status: int = 200, kartenfehler: dict | None = None, hand: str = "", adresse: str = "",
                      planfehler: str = "", neuer_schluessel: str = "") -> web.Response:
     app = request.app
     beispiel = request.query.get("beispiel") == "1"
@@ -564,7 +564,7 @@ async def onboarding(request: web.Request, status: int = 200, kartenfehler: dict
         beispiel=beispiel,
         dienste=[k for k in karten if k["zustand"] != "ignoriert"],
         ignoriert=[k for k in karten if k["zustand"] == "ignoriert"],
-        kartenfehler=kartenfehler or {}, ok=request.query.get("ok", ""), hand=hand,
+        kartenfehler=kartenfehler or {}, ok=request.query.get("ok", ""), hand=hand, adresse=adresse,
         proxmox_da=_zugang(app, "virtualisierung", ("token-id", "token")) is not None,
         plaene=plaene.alle(app[K_DB]), rezepte=plaene.REZEPTE, planfehler=planfehler,
         helfer=agenten.alle(app[K_DB]), neuer_schluessel=neuer_schluessel,
@@ -581,9 +581,10 @@ async def erkundung_start(request: web.Request) -> web.Response:
 
 
 async def dienst_neu(request: web.Request) -> web.Response:
-    in_ordnung, meldung = await von_hand(request.app[K_DB], str((await request.post()).get("adresse", "")))
+    adresse = str((await request.post()).get("adresse", ""))
+    in_ordnung, meldung = await von_hand(request.app[K_DB], adresse)
     if not in_ordnung:
-        return await onboarding(request, 400, hand=meldung)
+        return await onboarding(request, 400, hand=meldung, adresse=adresse[:300])
     raise web.HTTPSeeOther("/onboarding#dienste")
 
 
@@ -751,6 +752,7 @@ async def entscheid(request: web.Request) -> web.Response:
     daten = await request.post()
     art = request.match_info["art"]
     _, meldung = await assistent.entscheid(zugang[0], zugang[1]["token"], art, str(daten.get("id", ""))[:80], daten.get("annehmen") == "ja")
+    meintag._merker.clear()      # „Heute“ soll dieselbe Frage nicht noch einmal stellen
     ziel = {"finanzen": "/m/finanzen", "training": "/m/gesundheit", "profil": "/blueprint/assistent", "betrag": "/m/tag", "beleg": "/m/tag", "kauf": "/m/tag"}[art]
     raise web.HTTPSeeOther(str(URL(ziel).with_query(meldung=meldung)))
 
@@ -1036,6 +1038,18 @@ async def dokument_vorschau(request: web.Request) -> web.Response:
     return web.Response(body=bild, content_type=art, headers={"Cache-Control": "private, max-age=86400, immutable"})
 
 
+async def dokument_seite(request: web.Request) -> web.Response:
+    """Die erste Seite scharf. Ohne Ergebnis (404) bleibt auf der Seite das Vorschaubild stehen."""
+    zugang, kante = _archiv(request), request.query.get("k", "")
+    if kante not in map(str, dokumente.KANTEN):
+        raise web.HTTPNotFound()
+    try:
+        bild = await dokumente.seite(zugang[0], zugang[1]["token"], int(request.match_info["nr"]), int(kante))
+    except dokumente.DokumenteFehler:
+        raise web.HTTPNotFound()
+    return web.Response(body=bild, content_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400, immutable"})
+
+
 def _dienst(request: web.Request) -> dict:
     try:
         nummer = int(request.match_info["id"])
@@ -1247,7 +1261,6 @@ async def modulseite(request: web.Request) -> web.Response:
                 return await _seite_gedaechtnis(request, s.modul)
             if kennung == "finanzen":
                 return await _seite_finanzen(request, s.modul)
-            return _seite(request, "modul.html", modul=s.modul)
     raise web.HTTPNotFound(text="Dieses Modul ist nicht aktiv.")
 
 
@@ -1425,6 +1438,7 @@ def app_bauen(einst: Einstellungen, erkundung_ziele: list[str] | None = None, er
         web.post("/m/gedaechtnis/frage", gedaechtnis_frage),
         web.post("/m/gedaechtnis/notiz", gedaechtnis_notiz),
         web.get("/m/dokumente/vorschau/{nr:\\d+}", dokument_vorschau),
+        web.get("/m/dokumente/seite/{nr:\\d+}", dokument_seite),
         web.post("/dienst/{id}/verbinden", dienst_verbinden),
         web.post("/dienst/{id}/{was:trennen|ignorieren|zeigen}", dienst_zustand),
         web.static("/static", PAKET / "static"),

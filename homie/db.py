@@ -48,7 +48,7 @@ CREATE TABLE IF NOT EXISTS merk (
     name TEXT PRIMARY KEY,
     wert TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS plan (               -- Pläne: erst lesen und bestätigen, dann (später) ausführen
+CREATE TABLE IF NOT EXISTS plan (               -- Pläne: erst lesen und bestätigen, dann ausführen
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     rezept TEXT NOT NULL,
     titel TEXT NOT NULL,

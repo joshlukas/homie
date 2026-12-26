@@ -84,7 +84,7 @@ KATALOG: tuple[Eintrag, ...] = (
         "portainer", "docker-verwaltung", "Portainer", "Verwaltung für Docker-Container",
         (9000, 9443), ("<title>portainer</title>", "portainer.io"),
         felder=(Feld("token", "API-Schlüssel", hinweis="Mein Konto → Access tokens"),),
-        schaltet_frei="Netzplan mit Stacks", farbe="#0090ff",
+        farbe="#0090ff",
     ),
     Eintrag(
         "immich", "fotos", "Immich", "Fotosammlung",

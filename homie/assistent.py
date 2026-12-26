@@ -1,6 +1,6 @@
 """Verbindung zum Notiz-Assistenten – einem eigenen Dienst im Heimnetz, der Sprachnotizen mit lokaler KI
-verschriftlicht und einordnet und Kontoumsätze auswertet. Genutzt von den Modulen Aufnahme, Finanzen, Gesundheit
-(langer Verlauf, Trainings) und Assistent (Profil, KI-Kosten).
+verschriftlicht und einordnet und Kontoumsätze auswertet. Genutzt von den Modulen Aufnahme, Geld, Gesundheit
+(langer Verlauf, Trainings), Heute und Assistent (Profil, KI-Kosten).
 
 Lesen: /api/finanzen, /api/cospend, /api/gesundheit, /api/profil, /api/claude.
 Abgeben – immer nur auf eine Handlung des Nutzers hin:

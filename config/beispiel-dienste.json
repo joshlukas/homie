@@ -3,7 +3,7 @@
   "dienste": [
     {
       "art": "homeassistant", "name": "Home Assistant", "adresse": "http://192.0.2.20:8123", "zustand": "gefunden", "farbe": "#3ddc97",
-      "details": {"beschreibung": "Smart-Home-Zentrale", "braucht": "ein Zugriffstoken (langlebig)", "schaltet_frei": "Mein Tag, Gesundheit"}
+      "details": {"beschreibung": "Smart-Home-Zentrale", "braucht": "ein Zugriffstoken (langlebig)", "schaltet_frei": "Heute, Gesundheit"}
     },
     {
       "art": "dokumente", "name": "Paperless-ngx", "adresse": "http://192.0.2.30:8000", "zustand": "verbunden", "farbe": "#5b9dff",
@@ -11,11 +11,11 @@
     },
     {
       "art": "ki-lokal", "name": "Ollama", "adresse": "http://192.0.2.40:11434", "zustand": "gefunden", "farbe": "#2fd4c4",
-      "details": {"beschreibung": "Lokale KI für Text und Sprache", "braucht": "keinen Schlüssel", "schaltet_frei": "später: KI-Funktionen in Homie"}
+      "details": {"beschreibung": "Lokale KI für Text und Sprache", "braucht": "keinen Schlüssel", "schaltet_frei": ""}
     },
     {
       "art": "virtualisierung", "name": "Proxmox VE", "adresse": "https://192.0.2.10:8006", "zustand": "gefunden", "farbe": "#c77dff",
-      "details": {"beschreibung": "Server, auf dem die virtuellen Maschinen laufen", "braucht": "ein API-Token", "schaltet_frei": "Netzplan; später: fehlende Dienste anlegen"}
+      "details": {"beschreibung": "Server, auf dem die virtuellen Maschinen laufen", "braucht": "ein API-Token", "schaltet_frei": "VMs im Netzplan, Pläne für neue VMs"}
     }
   ]
 }

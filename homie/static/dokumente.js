@@ -1,8 +1,8 @@
 // Dokumente – der Dokumentstream. Ein Abruf holt die Liste aller Dokumente; gezeichnet wird nur, was gerade in der Nähe ist.
-// Im Browser wird nichts gespeichert außer der gewählten Ansicht.
+// Zuerst erscheint das kleine Vorschaubild des Archivs, gleich danach die Seite scharf aus dem PDF. Im Browser wird nichts gespeichert.
 (() => {
   const $ = (s) => document.querySelector(s);
-  const rolle = $("#rolle"), lineal = $("#lineal"), zeiger = $("#zeiger"), wand = $("#wand"), buehne = $("#buehne");
+  const rolle = $("#rolle"), lineal = $("#lineal"), zeiger = $("#zeiger"), raum = $("#raum"), angaben = $("#angaben"), buehne = $("#buehne");
   const meldung = $("#meldung"), suche = $("#suche"), filter = $("#filter"), aktivLeiste = $("#aktiv"), leser = $("#leser");
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
   const MON = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
@@ -11,8 +11,10 @@
   const GRUPPEN = [["jahr", "Jahr"], ["art", "Art"], ["von", "Absender"], ["tag", "Schlagwort"]];
 
   let A = [], S = [], archiv = "", aktiv = 0, ziel = 0, zielBis = 0, gezeichnet = new Set();
-  let ansicht = "strom", frage = "", F = {}, voll = new Map(), suchlauf = 0, wandBis = 0, wandWaechter = null;
-  try { ansicht = localStorage.getItem("dokumente.ansicht") === "raster" ? "raster" : "strom"; } catch (e) {}
+  let frage = "", F = {}, voll = new Map(), suchlauf = 0, ruhig = false;
+  const unterwegs = new Map();      // scharfe Seiten, die gerade laden
+  try { localStorage.removeItem("dokumente.ansicht"); } catch (e) {}      // Rest aus der Zeit mit zwei Ansichten
+  const schmal = matchMedia("(max-width: 899px) and (min-height: 501px)");
 
   const tagText = (d) => {
     if (!d) return "ohne Datum";
@@ -38,9 +40,10 @@
     filterBauen();
     const merk = location.hash.startsWith("#d") ? Number(location.hash.slice(2)) : 0;
     anwenden(merk);
-    ansichtSetzen(ansicht, false);
     rolle.addEventListener("scroll", () => requestAnimationFrame(stand), {passive: true});
-    addEventListener("resize", () => { linealBauen(); stand(); }, {passive: true});
+    // Ändert sich der Platz (Fenster, Drehen, Filterzeile), bleibt dasselbe Dokument vorn.
+    new ResizeObserver(() => { if (!S.length || buehne.hidden) return; linealBauen(); stelleEin(Math.max(0, aktiv)); }).observe(rolle);
+    if (document.activeElement === document.body) rolle.focus({preventScroll: true});
   }
 
   // ---------- Filter und Suche ----------
@@ -62,20 +65,24 @@
     $("#sub").textContent = zahl + spanne;
     aktivZeichnen();
     meldung.hidden = S.length > 0;
-    if (!S.length) { meldung.textContent = "Dazu gibt es keine Dokumente."; buehne.hidden = wand.hidden = true; return; }
+    buehne.hidden = angaben.hidden = !S.length;
+    raum.classList.toggle("volltext", voll.size > 0);
+    if (!S.length) { meldung.textContent = "Dazu gibt es keine Dokumente."; aktiv = 0; return; }
     gezeichnet.clear();
     rolle.innerHTML = S.map((_, i) => `<section class="dok" data-i="${i}"></section>`).join("");
     waechter.disconnect();
     for (const s of rolle.children) waechter.observe(s);
     linealBauen();
-    wandBauen();
-    ansichtSetzen(ansicht, false);
-    const i = Math.max(0, S.findIndex((d) => d.id === vorher));
+    stelleEin(Math.max(0, S.findIndex((d) => d.id === vorher)));
+  }
+
+  function stelleEin(i) {
     aktiv = -1;
     gehe(i, false);
     stand();
   }
 
+  const wahl = (k, w, n) => `<button type="button" class="wahl" data-f="${k}" data-w="${esc(w)}" aria-pressed="false"><span>${k === "eingang" ? "Posteingang" : esc(w)}</span> <small>${n}</small></button>`;
   function filterBauen() {
     const zaehle = (werte) => { const m = new Map(); for (const w of werte) if (w) m.set(w, (m.get(w) || 0) + 1); return m; };
     const listen = {
@@ -85,21 +92,20 @@
       tag: [...zaehle(A.flatMap((d) => d.tags))].sort((a, b) => b[1] - a[1]).slice(0, 60),
     };
     const eingang = A.filter((d) => d.eingang).length;
-    filter.innerHTML = (eingang ? `<h2>Schnell</h2><div><button type="button" class="wahl" data-f="eingang" data-w="1" aria-pressed="false">Posteingang <small>${eingang}</small></button></div>` : "")
-      + GRUPPEN.filter(([k]) => listen[k].length).map(([k, titel]) => `<h2>${titel}</h2><div>` + listen[k].map(([w, n]) =>
-        `<button type="button" class="wahl" data-f="${k}" data-w="${esc(w)}" aria-pressed="false">${esc(w)} <small>${n}</small></button>`).join("") + "</div>").join("");
+    filter.innerHTML = (eingang ? wahl("eingang", "1", eingang) : "") + GRUPPEN.filter(([k]) => listen[k].length).map(([k, titel]) =>
+      `<details name="dokfilter"><summary>${titel}</summary><div>${listen[k].map(([w, n]) => wahl(k, w, n)).join("")}</div></details>`).join("");
   }
 
   function waehle(k, w) {
     F[k] = F[k] === w ? null : w;
+    filterKlappen(false);
     anwenden();
   }
 
   function aktivZeichnen() {
     const an = Object.entries(F).filter(([, w]) => w);
-    aktivLeiste.hidden = !an.length && !frage;
-    aktivLeiste.innerHTML = an.map(([k, w]) => `<button type="button" class="wahl" data-f="${k}" data-w="${esc(w)}" title="Filter entfernen">${k === "eingang" ? "Posteingang" : esc(w)} <small>✕</small></button>`).join("")
-      + (frage ? `<button type="button" class="wahl" data-leeren="1" title="Suche leeren">„${esc(frage)}“ <small>✕</small></button>` : "");
+    aktivLeiste.hidden = !an.length;
+    aktivLeiste.innerHTML = an.map(([k, w]) => `<button type="button" class="wahl" data-f="${k}" data-w="${esc(w)}" title="Filter entfernen"><span>${k === "eingang" ? "Posteingang" : esc(w)}</span> <small>✕</small></button>`).join("");
     for (const b of filter.querySelectorAll(".wahl")) b.setAttribute("aria-pressed", String(F[b.dataset.f] === b.dataset.w));
     const n = an.length;
     $("#filterknopf").innerHTML = "Filter" + (n ? ` <b>${n}</b>` : "");
@@ -111,13 +117,14 @@
     voll = new Map();
     anwenden();
     clearTimeout(wartet);
+    const lauf = ++suchlauf;     // auch beim Kürzen und Leeren: eine ältere Antwort gilt dann nicht mehr
     if (frage.length < 3) return;
-    const lauf = ++suchlauf;     // Volltext des Archivs: kommt kurz nach dem Tippen dazu
+    // Volltext des Archivs: kommt kurz nach dem Tippen dazu
     wartet = setTimeout(async () => {
       try {
         const j = await (await fetch("/api/dokumente/suche?q=" + encodeURIComponent(frage))).json();
         if (lauf !== suchlauf || !j.treffer) return;
-        voll = new Map(j.treffer.map((t) => [t.id, t.auszug]));
+        voll = new Map(j.treffer.map((t) => [t.id, t.auszug.replace(/^[\s.…]+|[\s.…]+$/g, "")]));
         anwenden();
       } catch (e) {}
     }, 280);
@@ -126,28 +133,56 @@
   // ---------- Stream ----------
   const marke = (text) => {
     const worte = frage.toLowerCase().split(/\s+/).filter((w) => w.length > 1);
-    let aus = esc(text);
-    for (const w of worte) aus = aus.replace(new RegExp("(" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")(?![^<]*>)", "gi"), "<mark>$1</mark>");
-    return aus;
+    if (!worte.length) return esc(text);
+    const teile = String(text ?? "").split(new RegExp("(" + worte.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "gi"));
+    return teile.map((x, i) => (i % 2 ? `<mark>${esc(x)}</mark>` : esc(x))).join("");
   };
 
   function zeichne(i) {
     const s = rolle.children[i], d = S[i];
     if (!s || !d || gezeichnet.has(i)) return;
     gezeichnet.add(i);
-    const zeile = [tagText(d.datum), d.von && `<span class="tag" data-f="von" data-w="${esc(d.von)}">${marke(d.von)}</span>`,
-      d.art && `<span class="tag" data-f="art" data-w="${esc(d.art)}">${marke(d.art)}</span>`, d.seiten > 1 && `${d.seiten} Seiten`].filter(Boolean).join(" · ");
-    const marken = [neuSeit(d) && `<span class="tag neu">neu</span>`, d.eingang && `<span class="tag eingang" data-f="eingang" data-w="1">Posteingang</span>`,
-      ...d.tags.map((t) => `<span class="tag" data-f="tag" data-w="${esc(t)}">${marke(t)}</span>`)].filter(Boolean).join("");
-    s.innerHTML = `<div class="blatt" data-lesen="${i}" title="Lesen"><img alt="Erste Seite: ${esc(d.titel)}" decoding="async"></div>
-      <div class="fuss"><div><b>${marke(d.titel)}</b><small>${zeile}</small>${marken ? `<small>${marken}</small>` : ""}
-      ${voll.get(d.id) ? `<small class="auszug">… ${marke(voll.get(d.id))} …</small>` : ""}</div>
-      <div class="knoepfe"><button type="button" class="knopf stark" data-lesen="${i}">${d.seiten > 1 ? "Alle Seiten lesen" : "Lesen"}</button>
-      <a class="knopf" href="${pdf(d, true)}" download>Laden</a></div></div>`;
+    s.innerHTML = `<div class="blatt" data-lesen="${i}" title="Lesen"><img alt="Erste Seite: ${esc(d.titel)}" decoding="async"></div>`;
     const img = s.querySelector("img");
-    img.onload = () => img.classList.add("da");
-    img.onerror = () => img.replaceWith(Object.assign(document.createElement("span"), {className: "leer", textContent: "Keine Vorschau"}));
+    const fertig = () => { img.dataset.bereit = "1"; if (ruhig && Math.abs(i - aktiv) <= 1) schaerfe(i); };
+    img.onload = () => { img.style.setProperty("--v", img.naturalWidth / img.naturalHeight || 0.707); img.classList.add("da"); fertig(); };
+    img.onerror = () => { img.hidden = true; img.after(Object.assign(document.createElement("span"), {className: "leer", textContent: "Keine Vorschau"})); fertig(); };
     img.src = bild(d);
+  }
+
+  // Die erste Seite scharf, in der Größe, die dieser Bildschirm braucht (k = lange Kante). Klappt das nicht, bleibt das Vorschaubild stehen.
+  function schaerfe(i) {
+    const s = rolle.children[i], img = s?.querySelector("img"), d = S[i];
+    if (!img || !d || !img.dataset.bereit || img.dataset.scharf) return;
+    img.dataset.scharf = "1";
+    const kante = (Math.max(img.clientWidth, img.clientHeight) || s.clientHeight) * Math.min(3, devicePixelRatio || 1), neu = new Image();
+    unterwegs.set(neu, i);
+    neu.onload = () => {
+      unterwegs.delete(neu);
+      if (!img.isConnected) return;
+      s.querySelector(".leer")?.remove();
+      img.hidden = false; img.onerror = null; img.src = neu.src;
+    };
+    neu.onerror = () => unterwegs.delete(neu);
+    neu.src = `/m/dokumente/seite/${d.id}?k=${[1400, 2200, 3200].find((x) => x >= kante) || 3200}`;
+  }
+  // Weitergeblättert: Was noch lädt und nicht mehr gebraucht wird, macht dem aktuellen Dokument Platz.
+  function abbrechen() {
+    for (const [neu, i] of unterwegs) if (Math.abs(i - aktiv) > 1) {
+      neu.onload = neu.onerror = null; neu.src = ""; unterwegs.delete(neu);
+      delete rolle.children[i]?.querySelector("img")?.dataset.scharf;
+    }
+  }
+
+  function angabenZeichnen() {
+    const d = S[aktiv], filtern = (k, w) => `<a class="verweis" href="#d${d.id}" data-f="${k}" data-w="${esc(w)}" title="Nur ${esc(w)} zeigen">${marke(w)}</a>`;
+    const zeile = [schmal.matches && d.datum ? d.datum.split("-").reverse().join(".") : tagText(d.datum), d.von && filtern("von", d.von), d.art && filtern("art", d.art), d.seiten > 1 && `${d.seiten} Seiten`].filter(Boolean).join(" · ");
+    const marken = [neuSeit(d) && `<span class="tag neu">neu</span>`, d.eingang && `<button type="button" class="tag eingang" data-f="eingang" data-w="1">Posteingang</button>`,
+      ...d.tags.map((t) => `<button type="button" class="tag" data-f="tag" data-w="${esc(t)}">${marke(t)}</button>`)].filter(Boolean).join("");
+    angaben.innerHTML = `<h2>${marke(d.titel)}</h2><p>${zeile}</p>${voll.get(d.id) ? `<p class="auszug">… ${marke(voll.get(d.id))} …</p>` : ""}${marken ? `<div class="marken">${marken}</div>` : ""}
+      <div class="tun"><button type="button" class="knopf stark" data-lesen="${aktiv}">Lesen</button><a class="knopf" href="${pdf(d, true)}" download>Laden</a></div>
+      <div class="blaettern"><button type="button" data-schritt="-1" aria-label="Neueres Dokument"${aktiv ? "" : " disabled"}>▲</button><button type="button" data-schritt="1" aria-label="Älteres Dokument"${aktiv < S.length - 1 ? "" : " disabled"}>▼</button>
+      <span>${aktiv + 1} von ${S.length}</span></div>`;
   }
 
   const waechter = new IntersectionObserver((es) => {
@@ -177,15 +212,31 @@
     rolle.children[aktiv].classList.add("vorn");
     zeiger.hidden = false;
     zeiger.style.transform = `translateY(calc(${y}px - 50%))`;
-    zeiger.innerHTML = `${d.datum ? MON[Number(d.datum.slice(5, 7)) - 1] + " " + d.datum.slice(0, 4) : "?"}<small>${aktiv + 1} / ${S.length}</small>`;
+    zeiger.textContent = d.datum ? MON[Number(d.datum.slice(5, 7)) - 1] + " " + d.datum.slice(0, 4) : "ohne Datum";
     lineal.setAttribute("aria-valuetext", tagText(d.datum));
-    $("#hoch").disabled = aktiv === 0;
-    $("#runter").disabled = aktiv === S.length - 1;
+    lineal.setAttribute("aria-valuemax", S.length);
+    lineal.setAttribute("aria-valuenow", aktiv + 1);
+    // Wer mit den Knöpfen blättert, soll sie nach dem Neuzeichnen nicht verlieren.
+    const schritt = angaben.contains(document.activeElement) && document.activeElement.dataset.schritt;
+    angabenZeichnen();
+    if (schritt) (angaben.querySelector(`[data-schritt="${schritt}"]:not(:disabled)`) || rolle).focus({preventScroll: true});
+    achseZeigen();
+    ruhig = false;
+    abbrechen();
     clearTimeout(stand.t);
     stand.t = setTimeout(() => {
       history.replaceState(null, "", "#d" + d.id);
-      for (const k of [...gezeichnet]) if (Math.abs(k - aktiv) > FERN) { rolle.children[k].innerHTML = ""; gezeichnet.delete(k); }   // weit Entferntes wieder freigeben
+      ruhig = true;
+      schaerfe(aktiv); schaerfe(aktiv + 1); schaerfe(aktiv - 1);
+      for (const k of [...gezeichnet]) if (Math.abs(k - aktiv) > FERN) { if (rolle.children[k]) rolle.children[k].innerHTML = ""; gezeichnet.delete(k); }   // weit Entferntes wieder freigeben
     }, 260);
+  }
+
+  // Am Handy liegt die Zeitachse über dem Dokument und ist nur beim Blättern zu sehen.
+  function achseZeigen() {
+    buehne.classList.add("rollt");
+    clearTimeout(achseZeigen.t);
+    achseZeigen.t = setTimeout(() => buehne.classList.remove("rollt"), 1500);
   }
 
   function gehe(i, weich = true) {
@@ -204,41 +255,6 @@
   lineal.addEventListener("pointerdown", (e) => { lineal.setPointerCapture(e.pointerId); linealZu(e); });
   lineal.addEventListener("pointermove", (e) => { if (e.buttons || e.pointerType === "touch") linealZu(e); });
 
-  // ---------- Raster: Monat für Monat, in Portionen nachgeladen ----------
-  function wandBauen() {
-    wand.innerHTML = "";
-    wandBis = 0;
-    wandWaechter?.disconnect();
-    wandMehr();
-  }
-  function wandMehr() {
-    const bis = Math.min(S.length, wandBis + 120);
-    let html = "", monat = wandBis ? S[wandBis - 1].datum.slice(0, 7) : "";
-    for (let i = wandBis; i < bis; i++) {
-      const d = S[i], m = d.datum.slice(0, 7);
-      if (m !== monat) { monat = m; html += `<h2>${m ? MONAT[Number(m.slice(5)) - 1] + " " + m.slice(0, 4) : "Ohne Datum"}</h2>`; }
-      html += `<button type="button" class="kachel" data-i="${i}"><img src="${bild(d)}" alt="" loading="lazy" decoding="async"><b>${marke(d.titel)}</b>
-        <small>${esc([d.von, d.art].filter(Boolean).join(" · ") || tagText(d.datum))}</small></button>`;
-    }
-    wand.insertAdjacentHTML("beforeend", html);
-    wandBis = bis;
-    if (bis < S.length) {
-      wandWaechter = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { wandWaechter.disconnect(); wandMehr(); } }, {root: wand, rootMargin: "800px 0px"});
-      wandWaechter.observe(wand.lastElementChild);
-    }
-  }
-
-  function ansichtSetzen(neu, merken = true) {
-    ansicht = neu;
-    if (merken) try { localStorage.setItem("dokumente.ansicht", neu); } catch (e) {}
-    for (const b of document.querySelectorAll("[data-ansicht]")) b.setAttribute("aria-pressed", String(b.dataset.ansicht === neu));
-    if (!S.length) return;
-    buehne.hidden = neu !== "strom";
-    wand.hidden = neu !== "raster";
-    if (neu === "strom") { linealBauen(); const i = Math.max(0, aktiv); aktiv = -1; rolle.scrollTo({top: i * rolle.clientHeight}); stand(); rolle.focus({preventScroll: true}); }
-    else wand.querySelector(`[data-i="${Math.max(0, aktiv)}"]`)?.scrollIntoView({block: "center"});
-  }
-
   // ---------- Leser ----------
   function lesen(i) {
     const d = S[i];
@@ -249,7 +265,7 @@
     $("#leserladen").href = pdf(d, true);
     $("#leserarchiv").href = archiv ? `${archiv}/documents/${d.id}/details` : "#";
     $("#leserarchiv").hidden = !archiv;
-    $("#leserblatt").src = pdf(d) + "#view=FitH";
+    $("#leserblatt").src = pdf(d) + "#navpanes=0&view=FitH";
     leser.showModal();
   }
   leser.addEventListener("close", () => { $("#leserblatt").src = "about:blank"; rolle.focus({preventScroll: true}); });
@@ -261,20 +277,16 @@
     const l = e.target.closest("[data-lesen]");
     if (l) return lesen(Number(l.dataset.lesen));
     const w = e.target.closest("[data-f]");
-    if (w) return waehle(w.dataset.f, w.dataset.w);
-    if (e.target.closest("[data-leeren]")) { suche.value = ""; suche.dispatchEvent(new Event("input")); return; }
-    const k = e.target.closest(".kachel");
-    if (k) { aktiv = Number(k.dataset.i); ansichtSetzen("strom"); return; }
-    const a = e.target.closest("[data-ansicht]");
-    if (a) return ansichtSetzen(a.dataset.ansicht);
+    if (w) { e.preventDefault(); return waehle(w.dataset.f, w.dataset.w); }
+    const s = e.target.closest("[data-schritt]");
+    if (s) return gehe(von() + Number(s.dataset.schritt));
+    if (!e.target.closest("#filter, #filterknopf")) filterKlappen(false);
   });
-  $("#hoch").addEventListener("click", () => gehe(von() - 1));
-  $("#runter").addEventListener("click", () => gehe(von() + 1));
-  const filterKlappen = (auf) => {
-    filter.hidden = auf === undefined ? !filter.hidden : !auf;
-    $("#filterknopf").setAttribute("aria-expanded", String(!filter.hidden));
-    requestAnimationFrame(() => { linealBauen(); if (ansicht === "strom" && S.length) { const i = Math.max(0, aktiv); aktiv = -1; rolle.scrollTo({top: i * rolle.clientHeight}); stand(); } });
-  };
+  // Nur in schmalen Fenstern ist der Filter eine Klappe; sonst steht er immer in der Randspalte.
+  function filterKlappen(auf) {
+    filter.classList.toggle("auf", auf);
+    $("#filterknopf").setAttribute("aria-expanded", String(filter.classList.contains("auf")));
+  }
   $("#filterknopf").addEventListener("click", () => filterKlappen());
 
   addEventListener("keydown", (e) => {
@@ -284,12 +296,12 @@
       if (e.key === "Enter" || e.key === "ArrowDown") { e.preventDefault(); suche.blur(); rolle.focus({preventScroll: true}); }
       return;
     }
+    if ((e.key === " " || e.key === "Enter") && e.target.closest("button, a, summary")) return;      // dort lösen sie den Knopf aus
     if (e.key === "/") { e.preventDefault(); suche.focus(); suche.select(); return; }
     if (e.key === "?") { $("#hilfe").hidden = !$("#hilfe").hidden; return; }
-    if (e.key === "Escape") { $("#hilfe").hidden = true; if (!filter.hidden) filterKlappen(false); return; }
-    if (e.key === "g" || e.key === "G") return ansichtSetzen(ansicht === "strom" ? "raster" : "strom");
-    if (e.key === "f" || e.key === "F") return filterKlappen();
-    if (ansicht !== "strom" || !S.length) return;
+    if (e.key === "Escape") { $("#hilfe").hidden = true; filterKlappen(false); return; }
+    if (e.key === "f" || e.key === "F") { if (schmal.matches) filterKlappen(); else filter.querySelector(".wahl, summary")?.focus(); return; }
+    if (!S.length) return;
     const weiter = {ArrowDown: 1, PageDown: 1, " ": 1, j: 1, ArrowUp: -1, PageUp: -1, k: -1}[e.key];
     if (weiter) { e.preventDefault(); gehe(von() + weiter); }
     else if (e.key === "Home") gehe(0);

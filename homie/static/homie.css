@@ -1,5 +1,5 @@
-/* Homie – Glas-Design: dunkles Nachtblau (nie reines Schwarz), Flächen als Milchglas über farbigem Licht.
-   Keine Schriften oder Dateien von außen: alles kommt aus diesem Ordner (die Schriften aus static/schrift). */
+/* Gemeinsames Aussehen von Geld, Gesundheit, Gedächtnis, Eingang, Blueprint, Onboarding und Anmeldung. Farben und Schrift kommen aus farben.css.
+   Nichts wird von außen geladen. */
 
 * { box-sizing: border-box; }
 html { background: var(--bg); -webkit-text-size-adjust: 100%; }
@@ -9,9 +9,8 @@ body {
   background: var(--bg);
 }
 a { color: var(--verweis); }
-::selection { background: color-mix(in srgb, var(--accent) 45%, transparent); }
 h1, h2, h3 { margin: 0; letter-spacing: -0.02em; line-height: 1.2; font-family: var(--titel); }
-.marke b, .kachel b, .logo { font-family: var(--titel); }
+.kachel b, .logo { font-family: var(--titel); }
 h1 { font-size: clamp(26px, 5vw, 34px); font-weight: 700; }
 h3 { font-size: 16px; font-weight: 600; letter-spacing: 0; }
 p { margin: 0; }
@@ -105,12 +104,13 @@ body.tor main { display: grid; place-items: center; }
 .karte .unten small { margin-top: 8px; }
 .karte .adresse a { color: inherit; }
 .karte .warnung { color: var(--warn); }
-.meldung.gut { background: color-mix(in srgb, var(--gruen) 12%, transparent); border-color: color-mix(in srgb, var(--gruen) 35%, transparent); color: var(--gruen-t); margin-top: 2px; }
+.meldung.gut { background: color-mix(in srgb, var(--gruen) 12%, transparent); border-color: color-mix(in srgb, var(--gruen) 35%, transparent); color: var(--gruen-t); margin-top: 2px; } main > .meldung.gut { margin-bottom: 16px; }
+[id] { scroll-margin-top: 76px; }      /* Sprungziele landen unter dem festen Menü */
 button.text { min-height: 0; padding: 4px 0; background: none; box-shadow: none; color: var(--faint); font-weight: 500; font-size: 13px; text-decoration: underline; }
 button.text:hover { color: var(--text); transform: none; }
 details.eingabe > summary { list-style: none; display: inline-flex; }
 details.eingabe > summary::-webkit-details-marker { display: none; }
-details.eingabe[open] > summary { background: color-mix(in srgb, var(--text) 7%, transparent); border: 1px solid var(--glas-kante); box-shadow: none; }
+details.eingabe[open] > summary { background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); border: 1px solid var(--glas-kante); box-shadow: none; }
 details.eingabe form { margin-top: 4px; }
 details.eingabe form button { margin-top: 16px; }
 details.mehr { margin-top: 14px; color: var(--muted); }
@@ -135,8 +135,6 @@ details.mehr .liste { padding: 0; margin-top: 6px; }
 .dienste li small { margin: 0 0 0 auto; }
 .dienste a { color: var(--text); text-decoration: none; overflow-wrap: anywhere; }
 .dienste a:hover { text-decoration: underline; }
-details.container { margin-top: 10px; }
-details.container > summary { cursor: pointer; color: var(--muted); font-size: 13.5px; }
 
 /* Viele Karten auf einmal: ohne Unschärfe, sonst wird die Seite auf Handys und schwachen Rechnern träge. */
 .raster .glas, .plan .glas, .geraet {
@@ -144,34 +142,17 @@ details.container > summary { cursor: pointer; color: var(--muted); font-size: 1
 }
 
 /* ---------- Etappe 2: Dokumente ---------- */
-.unsichtbar { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.suche { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 14px; }
-.suche input { flex: 1 1 240px; }
 .kacheln { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
 .kachel { padding: 14px 18px; }
 .kachel b { display: block; font-size: 28px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .kachel span { color: var(--muted); font-size: 13px; }
-.marken { display: flex; flex-wrap: wrap; gap: 4px; }
 details.hand > form { margin-top: 8px; max-width: 560px; }
 details.hand form button { margin-top: 16px; }
 
-/* ---------- Etappe 2: Mein Tag ---------- */
-.spalten { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 22px; align-items: start; }
+/* ---------- Etappe 2: Heute ---------- */
 .tagkarte { padding: 16px 18px 10px; margin-bottom: 12px;
   background: var(--surface); }
-.tagkarte.heute { border-color: var(--border-strong); }
 .tagkarte h3 { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.termine, .aufgaben { list-style: none; margin: 8px 0 0; padding: 0; }
-.termine li, .aufgaben li { display: flex; gap: 12px; padding: 9px 0; border-top: 1px solid color-mix(in srgb, var(--text) 12%, transparent); }
-.termine time { flex: none; width: 92px; color: var(--muted); font-size: 13.5px; font-variant-numeric: tabular-nums; padding-top: 1px; }
-.termine div { min-width: 0; }
-.termine b { display: block; font-weight: 600; overflow-wrap: anywhere; }
-.termine small { margin-top: 2px; }
-.aufgaben li { align-items: baseline; }
-.aufgaben i { flex: none; width: 12px; height: 12px; border-radius: 4px; border: 1.5px solid var(--faint); transform: translateY(1px); }
-.aufgaben span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.aufgaben small { margin: 0; flex: none; }
-@media (max-width: 760px) { .spalten { grid-template-columns: 1fr; } }
 
 /* ---------- Etappe 2: Gesundheit ---------- */
 .kachel b small { display: inline; font-size: 14px; font-weight: 500; color: var(--muted); }
@@ -181,11 +162,7 @@ details.hand form button { margin-top: 16px; }
 .wochen .balken i { min-width: 0; }
 .wochen b { text-align: right; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
 .wochen .heute span { color: var(--text); font-weight: 600; }
-button.rund { min-height: 64px; padding: 0 30px; font-size: 16px; gap: 12px; background: var(--knopf); }
-button.rund .punkt { width: 14px; height: 14px; border-radius: 50%; background: currentColor; }
-button.rund[aria-pressed="true"] { background: var(--orange); }
-button.rund[aria-pressed="true"] .punkt { border-radius: 3px; animation: puls 1.2s ease-in-out infinite; }
-@keyframes puls { 50% { opacity: 0.35; } } .buchungen, .monate { list-style: none; margin: 8px 0 0; padding: 0; }
+.buchungen, .monate { list-style: none; margin: 8px 0 0; padding: 0; }
 .buchungen li { display: flex; align-items: baseline; gap: 12px; padding: 9px 0; border-top: 1px solid color-mix(in srgb, var(--text) 12%, transparent); }
 .buchungen time { flex: none; width: 44px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .buchungen div { flex: 1; min-width: 0; }

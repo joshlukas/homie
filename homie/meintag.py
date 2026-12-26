@@ -204,7 +204,7 @@ async def schnappschuss(helfer_zugang, ha_zugang, tage: int = 7, ich: str = "", 
                          # Mails, bei denen unklar ist, ob sie ein Beleg sind; ältere Assistenten kennen den Weg nicht (dann None)
                          versuch("belege", "Beleg-Fragen nicht lesbar", helfer.holen(s, "/api/belege"))]
         else:
-            aus["fehler"].append("Der Notiz-Assistent ist nicht verbunden – Notizen, Finanzen und Trainings fehlen.")
+            aus["fehler"].append("Der Notiz-Assistent ist nicht verbunden – Notizen, Geld und Trainings fehlen.")
         if yamtrack_db and os.path.exists(yamtrack_db):
             aufgaben.append(versuch("yamtrack", "Yamtrack nicht lesbar", asyncio.get_running_loop().run_in_executor(None, _yamtrack, yamtrack_db)))
         await asyncio.gather(*aufgaben)

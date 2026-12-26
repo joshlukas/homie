@@ -299,31 +299,42 @@ def _namen(liste, eingang=""):
     return f
 
 
-async def pl_bild(request):
-    """Vorschaubild als gezeichnete Seite: Briefkopf, Betreff, Zeilen – erkennbar erfunden."""
-    d = next((d for d in DOKUMENTE if d["id"] == int(request.match_info["nr"])), DOKUMENTE[0])
+def _seite(d):
+    """Eine erfundene Dokumentseite (600 × 848) als Liste aus Flächen (x, y, b, h, Farbe) und Texten (x, y, Größe, fett, Farbe, Text)."""
     z = random.Random(d["id"])
-    farbe = ("#6d5efc", "#ff5fa2", "#2fd4c4", "#f5a524", "#4aa3ff")[d["correspondent"] % 5]
-    zeilen = "".join(f'<rect x="60" y="{300 + i * 26}" width="{z.randint(260, 480)}" height="9" rx="4" fill="#c9cbd6"/>' for i in range(z.randint(9, 17)) if i % 6 != 5)
-    tabelle = "".join(f'<rect x="60" y="{720 + i * 30}" width="330" height="9" rx="4" fill="#d9dbe4"/><rect x="450" y="{720 + i * 30}" width="{z.randint(50, 90)}" height="9" rx="4" fill="#b9bccb"/>' for i in range(3))
-    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 848"><rect width="600" height="848" fill="#fbfbfd"/><rect x="60" y="56" width="74" height="74" rx="14" fill="{farbe}"/>'
-           f'<text x="152" y="88" font-family="sans-serif" font-size="24" font-weight="700" fill="#22243a">{ABSENDER[d["correspondent"] - 1]}</text>'
-           f'<text x="152" y="116" font-family="sans-serif" font-size="14" fill="#7a7d92">Musterstraße 1 · 12345 Musterstadt</text>'
-           f'<rect x="60" y="176" width="190" height="8" rx="4" fill="#d9dbe4"/><rect x="60" y="196" width="150" height="8" rx="4" fill="#d9dbe4"/>'
-           f'<text x="60" y="262" font-family="sans-serif" font-size="21" font-weight="700" fill="#22243a">{d["title"]}</text>{zeilen}{tabelle}'
-           f'<rect x="60" y="800" width="480" height="2" fill="#e3e5ee"/></svg>')
+    farbe = ("#e5484d", "#f76b15", "#ffc53d", "#30a46c", "#0090ff", "#8e4ec6")[d["correspondent"] % 6]
+    flaechen = [(60, 56, 74, 74, farbe), (60, 176, 190, 8, "#dcd8d0"), (60, 196, 150, 8, "#dcd8d0"), (60, 800, 480, 2, "#e6e2da")]
+    flaechen += [(60, 300 + i * 26, z.randint(260, 480), 9, "#cbc6bc") for i in range(z.randint(9, 17)) if i % 6 != 5]
+    for i in range(3):
+        flaechen += [(60, 720 + i * 30, 330, 9, "#dcd8d0"), (450, 720 + i * 30, z.randint(50, 90), 9, "#b8b3a9")]
+    return flaechen, [(152, 88, 24, True, "#2a2b2e", ABSENDER[d["correspondent"] - 1]), (152, 116, 14, False, "#5a5853", "Musterstraße 1 · 12345 Musterstadt"),
+                      (60, 262, 21, True, "#2a2b2e", d["title"]), (60, 826, 11, False, "#5a5853", "Erfundenes Beispieldokument der Homie-Demo")]
+
+
+async def pl_bild(request):
+    """Vorschaubild: Briefkopf, Betreff, Zeilen – erkennbar erfunden."""
+    flaechen, texte = _seite(next((d for d in DOKUMENTE if d["id"] == int(request.match_info["nr"])), DOKUMENTE[0]))
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 848" width="500" height="707"><rect width="600" height="848" fill="#fff"/>'
+           + "".join(f'<rect x="{x}" y="{y}" width="{b}" height="{h}" fill="{f}"/>' for x, y, b, h, f in flaechen)
+           + "".join(f'<text x="{x}" y="{y}" font-family="Helvetica, Arial, sans-serif" font-size="{g}" font-weight="{700 if fett else 400}" fill="{f}">{s}</text>' for x, y, g, fett, f, s in texte) + "</svg>")
     return web.Response(text=svg, content_type="image/svg+xml")
 
 
-def _pdf(titel: str) -> bytes:
-    inhalt = f"BT /F1 20 Tf 72 760 Td ({titel.encode('latin-1', 'replace').decode('latin-1')}) Tj 0 -32 Td /F1 12 Tf (Erfundenes Beispieldokument der Homie-Demo.) Tj ET".encode("latin-1")
+def _pdf(d) -> bytes:
+    """Dieselbe Seite als PDF."""
+    flaechen, texte = _seite(d)
+    rgb = lambda f: " ".join(f"{int(f[i:i + 2], 16) / 255:.3f}" for i in (1, 3, 5)) + " rg"
+    sicher = lambda s: s.replace("\\", "").replace("(", "\\(").replace(")", "\\)")
+    inhalt = "\n".join([f"{rgb(f)} {x} {848 - y - h} {b} {h} re f" for x, y, b, h, f in flaechen]
+                       + [f"BT {rgb(f)} /F{2 if fett else 1} {g} Tf {x} {848 - y} Td ({sicher(s)}) Tj ET" for x, y, g, fett, f, s in texte]).encode("cp1252", "replace")
+    schrift = b"<< /Type /Font /Subtype /Type1 /BaseFont /%s /Encoding /WinAnsiEncoding >>"
     teile = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-             b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
-             b"<< /Length %d >>\nstream\n" % len(inhalt) + inhalt + b"\nendstream", b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"]
+             b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 848] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>",
+             b"<< /Length %d >>\nstream\n" % len(inhalt) + inhalt + b"\nendstream", schrift % b"Helvetica", schrift % b"Helvetica-Bold"]
     aus, stellen = b"%PDF-1.4\n", []
-    for i, t in enumerate(teile):
+    for i, teil in enumerate(teile):
         stellen.append(len(aus))
-        aus += b"%d 0 obj\n" % (i + 1) + t + b"\nendobj\n"
+        aus += b"%d 0 obj\n" % (i + 1) + teil + b"\nendobj\n"
     x = len(aus)
     aus += b"xref\n0 %d\n0000000000 65535 f \n" % (len(teile) + 1) + b"".join(b"%010d 00000 n \n" % s for s in stellen)
     return aus + b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(teile) + 1, x)
@@ -331,7 +342,7 @@ def _pdf(titel: str) -> bytes:
 
 async def pl_pdf(request):
     d = next((d for d in DOKUMENTE if d["id"] == int(request.match_info["nr"])), DOKUMENTE[0])
-    return web.Response(body=_pdf(d["title"]), content_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="dokument-{d["id"]}.pdf"'})
+    return web.Response(body=_pdf(d), content_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="dokument-{d["id"]}.pdf"'})
 
 
 PAPERLESS = [web.get("/", lambda r: web.Response(text="<title>Paperless-ngx sign in</title>", content_type="text/html")), web.get("/api/documents/", pl_liste),

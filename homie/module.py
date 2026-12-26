@@ -2,7 +2,7 @@
 
 Jedes Modul erklärt hier, welchen Dienst und welche Schlüssel es braucht. Es erscheint erst im Menü,
 wenn das erfüllt ist: ein passender Dienst ist verbunden und seine Schlüssel liegen in der Ablage.
-Ein neues Modul = ein Eintrag in MODULE (und später seine eigene Seite).
+Ein neues Modul = ein Eintrag in MODULE und seine Seite in server.modulseite.
 """
 from __future__ import annotations
 
@@ -55,7 +55,7 @@ class ModulStand:
 MODULE: tuple[Modul, ...] = (
     Modul(
         "tag", "Heute", "Was noch frei ist, was ansteht und was auf ein Ja oder Nein wartet.",
-        (Bedarf("homeassistant", "Home Assistant (kennt Kalender, Aufgaben und Wetter)", ("token",)),), farbe="#ffc53d", platz="haupt",
+        (Bedarf("homeassistant", "Home Assistant (kennt Kalender und Gesundheitswerte vom Handy)", ("token",)),), farbe="#ffc53d", platz="haupt",
     ),
     Modul(
         "aufnahme", "Aufnahme", "Sprachnotizen aufnehmen; eine lokale KI schreibt mit und ordnet ein.",
@@ -74,7 +74,7 @@ MODULE: tuple[Modul, ...] = (
         (Bedarf("assistent", "ein Notiz-Assistent (eigener Dienst, der Kontoumsätze auswertet)", ("token",)),), farbe="#30a46c", platz="haupt",
     ),
     Modul(
-        "dokumente", "Dokumente", "Post und Unterlagen durchsuchen, Fristen im Blick.",
+        "dokumente", "Dokumente", "Post und Unterlagen durchsuchen und lesen.",
         (Bedarf("dokumente", "ein Dokumentenarchiv (z. B. Paperless-ngx)", ("token",)),), farbe="#0090ff", platz="haupt",
     ),
     Modul(

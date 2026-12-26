@@ -20,29 +20,29 @@
 <body class="dokseite">
 {% include "_menue.html" %}
 
-<div class="kopf">
-  <div class="titel"><h1>Dokumente</h1><p id="sub">Lade …</p></div>
-  <div class="suchfeld">
-    <label for="suche" class="unsichtbar">Dokumente durchsuchen</label>
-    <input id="suche" type="search" placeholder="Suchen – Titel, Absender, Inhalt" autocomplete="off" spellcheck="false" enterkeyhint="search">
-    <kbd title="Taste / springt ins Suchfeld">/</kbd>
+{#- Das Dokument bekommt die ganze Höhe. Suche, Angaben und Filter stehen am PC in der Randspalte, am Handy als schmale Zeile darüber und darunter. -#}
+<main class="raum" id="raum">
+  <aside class="rand" aria-label="Suche, Angaben und Filter">
+    <h1 class="unsichtbar">Dokumente</h1>
+    <div class="suchzeile">
+      <div class="suchfeld">
+        <label for="suche" class="unsichtbar">Dokumente durchsuchen</label>
+        <input id="suche" type="search" placeholder="Dokumente durchsuchen" autocomplete="off" spellcheck="false" enterkeyhint="search">
+        <kbd title="Taste / springt ins Suchfeld">/</kbd>
+      </div>
+      <button id="filterknopf" type="button" class="knopf" aria-expanded="false" aria-controls="filter">Filter</button>
+    </div>
+    <div id="aktiv" class="aktiv" hidden></div>
+    <section id="angaben" class="angaben" aria-label="Angaben zum Dokument" hidden></section>
+    <div id="filter" class="filter"></div>
+    <p id="sub" class="bestand"></p>
+  </aside>
+  <p id="meldung" class="meldung-gross">Lade Dokumente …</p>
+  <div class="buehne" id="buehne" hidden>
+    <div class="rolle" id="rolle" tabindex="0" role="feed" aria-label="Dokumente, neueste zuerst"></div>
+    <div class="lineal" id="lineal" role="slider" aria-label="Zeitachse der Dokumente" aria-orientation="vertical" aria-valuemin="1" tabindex="0"><div class="zeiger" id="zeiger" hidden></div></div>
   </div>
-  <button id="filterknopf" type="button" class="knopf" aria-expanded="false" aria-controls="filter">Filter</button>
-  <div class="seg" role="group" aria-label="Ansicht">
-    <button type="button" data-ansicht="strom" aria-pressed="true">Stream</button><button type="button" data-ansicht="raster" aria-pressed="false">Raster</button>
-  </div>
-</div>
-<div id="aktiv" class="aktiv" hidden></div>
-<div id="filter" class="filter" hidden></div>
-
-<p id="meldung" class="meldung-gross">Lade Dokumente …</p>
-
-<div class="buehne" id="buehne" hidden>
-  <div class="lineal" id="lineal" role="slider" aria-label="Zeitachse der Dokumente" tabindex="0"><div class="zeiger" id="zeiger" hidden></div></div>
-  <div class="rolle" id="rolle" tabindex="0" role="feed" aria-label="Dokumente, neueste zuerst"></div>
-  <div class="pfeile"><button id="hoch" type="button" aria-label="Neueres Dokument">▲</button><button id="runter" type="button" aria-label="Älteres Dokument">▼</button></div>
-</div>
-<div class="wand" id="wand" hidden></div>
+</main>
 
 <dialog id="leser" aria-label="Dokument lesen">
   <div class="leserkopf">
@@ -57,7 +57,7 @@
 <div id="hilfe" class="hilfe" hidden>
   <b>Tasten</b>
   <span><kbd>↓</kbd><kbd>↑</kbd> nächstes / voriges</span><span><kbd>Enter</kbd> lesen</span><span><kbd>/</kbd> suchen</span>
-  <span><kbd>G</kbd> Stream / Raster</span><span><kbd>F</kbd> Filter</span><span><kbd>Pos1</kbd><kbd>Ende</kbd> neuestes / ältestes</span><span><kbd>?</kbd> diese Hilfe</span>
+  <span><kbd>F</kbd> Filter</span><span><kbd>Pos1</kbd><kbd>Ende</kbd> neuestes / ältestes</span><span><kbd>?</kbd> diese Hilfe</span>
 </div>
 </body>
 </html>

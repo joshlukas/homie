@@ -28,11 +28,11 @@ nav.menue .plus { justify-self: end; }
 nav.menue .plus > summary { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 16px 0 12px; border-radius: 999px; color: var(--auf-knopf); font: inherit; background: var(--knopf); }
 nav.menue .plus > summary svg { display: block; width: 18px; height: 18px; stroke-width: 2.4; }
 nav.menue :is(a, summary, button):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-nav.menue .menueblatt { position: absolute; top: calc(100% + 12px); right: 0; min-width: 210px; padding: 6px; border-radius: 16px; background: var(--schwebe); border: 1px solid color-mix(in srgb, var(--text) 16%, transparent); box-shadow: 0 24px 50px -18px rgba(3, 4, 18, 0.95); }
+nav.menue .menueblatt { position: absolute; top: calc(100% + 12px); right: 0; min-width: 210px; max-height: calc(100dvh - 82px - env(safe-area-inset-top, 0px)); overflow-y: auto; overscroll-behavior: contain; padding: 6px; border-radius: 16px; background: var(--schwebe); border: 1px solid color-mix(in srgb, var(--text) 16%, transparent); box-shadow: var(--schatten-hoch); }
 nav.menue .menueblatt :is(a, button) { display: block; box-sizing: border-box; width: 100%; min-height: 0; margin: 0; padding: 11px 14px; border: 0; border-radius: 11px; background: none; box-shadow: none; transform: none; filter: none;
   color: var(--text); font: 600 14.5px/1.4 var(--schrift); text-align: left; text-decoration: none; cursor: pointer; }
 nav.menue .menueblatt :is(a, button):hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
-nav.menue .menueblatt a[aria-current="page"] { color: var(--text); }
+nav.menue .menueblatt a[aria-current="page"], nav.menue .menueblatt a[aria-current="page"]:hover { background: var(--knopf); color: var(--auf-knopf); }
 nav.menue .abmelden { margin: 5px 0 0; padding: 5px 0 0; border-top: 1px solid color-mix(in srgb, var(--text) 12%, transparent); }
 nav.menue .abmelden button { color: var(--muted); }
 nav.menue .eingangmeldung { position: absolute; top: calc(100% + 10px); right: 16px; left: auto; margin: 0; max-width: min(360px, calc(100vw - 32px)); padding: 11px 15px; border-radius: 13px;
@@ -62,7 +62,7 @@ nav.menue .eingangmeldung.gut { border-color: var(--gruen-t); } nav.menue .einga
   nav.menue .tabs > a[aria-current="page"], nav.menue .weitere:has([aria-current]) > summary { background: none; color: var(--text); }
   nav.menue .plus > summary { width: 46px; height: 46px; padding: 0; margin: 0 auto; justify-content: center; border-radius: 50%; }
   nav.menue .plus > summary span { display: none; }
-  nav.menue .menueblatt { top: auto; bottom: calc(100% + 8px); right: 10px; left: 10px; }
+  nav.menue .menueblatt { max-height: calc(100dvh - 82px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); top: auto; bottom: calc(100% + 8px); right: 10px; left: 10px; }
   nav.menue .menueblatt :is(a, button) { padding: 14px 16px; font-size: 16px; }
   nav.menue .eingangmeldung { top: auto; bottom: calc(100% + 10px); left: 12px; right: 12px; max-width: none; }
 }

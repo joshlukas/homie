@@ -10,7 +10,7 @@
 
   --bg: #f5f2ec; --surface: #fffefb; --surface-2: #ebe7df; --surface-strong: #f9f7f2; --feld: #fffefb; --schwebe: #fffefb;
   --text: #2a2b2e; --muted: #5a5853; --faint: #6b6862;
-  --border: rgba(42, 43, 46, 0.10); --border-strong: rgba(42, 43, 46, 0.26); --line: rgba(42, 43, 46, 0.12); --glas-kante: rgba(42, 43, 46, 0.14);
+  --border: rgba(42, 43, 46, 0.10); --border-strong: rgba(42, 43, 46, 0.26); --glas-kante: rgba(42, 43, 46, 0.14);
   /* Schriftfarben: dieselben sechs Töne, so weit abgedunkelt, dass kleine Schrift lesbar bleibt. Messing für leise Beschriftung. */
   --rot-t: #bd272c; --orange-t: #a94000; --gelb-t: #805000; --gruen-t: #1a6d46; --blau-t: #0b5cb5; --lila-t: #7a3fac; --messing: #c8a26a; --messing-t: #7d5e2b;
   --kopf: #34363a; --kopf-text: #f5f1e9; --kopf-leise: #cdc8bd; --kante: rgba(255, 255, 255, 0.7);
@@ -22,7 +22,7 @@
   :root {
     --bg: #2a2b2e; --surface: #34363a; --surface-2: #42444a; --surface-strong: #2f3034; --feld: #2c2d30; --schwebe: #3a3c41;
     --text: #f3efe7; --muted: #cbc6bc; --faint: #b8b3a9;
-    --border: rgba(243, 239, 231, 0.09); --border-strong: rgba(243, 239, 231, 0.26); --line: rgba(243, 239, 231, 0.12); --glas-kante: rgba(243, 239, 231, 0.15);
+    --border: rgba(243, 239, 231, 0.09); --border-strong: rgba(243, 239, 231, 0.26); --glas-kante: rgba(243, 239, 231, 0.15);
     --rot-t: #ffa19d; --orange-t: #ffad70; --gelb-t: #ffcf52; --gruen-t: #6bdca4; --blau-t: #8fc6ff; --lila-t: #dab2ff; --messing-t: #dcb983;
     --kopf: #3d3f45; --kopf-text: #f5f1e9; --kopf-leise: #cbc6bc; --kante: rgba(255, 255, 255, 0.07);
     --schatten: 0 1px 2px rgba(20, 20, 22, 0.18), 0 14px 30px -20px rgba(20, 20, 22, 0.55); --schatten-hoch: 0 22px 50px -16px rgba(20, 20, 22, 0.7);
@@ -31,13 +31,11 @@
 }
 :root {
   /* Bedeutung */
-  --good: var(--gruen-t); --warn: var(--gelb-t); --bad: var(--rot-t); --accent: var(--blau-t); --idle: var(--faint); --none: var(--faint);
+  --good: var(--gruen-t); --warn: var(--gelb-t); --bad: var(--rot-t); --accent: var(--blau-t);
   --knopf: var(--text); --auf-knopf: var(--bg); --verweis: var(--blau-t);
   /* ältere Namen, die Seiten und Skripte noch verwenden */
   --teal: var(--gruen-t); --sky: var(--blau-t); --pink: var(--rot-t); --lime: var(--gelb-t);
-  --k-cloud: var(--faint); --k-gateway: var(--blau); --k-host: var(--lila); --k-vm: var(--rot); --k-service: var(--gruen); --k-client: var(--orange); --k-device: var(--gelb);
-  --p0: var(--lila); --p1: var(--gruen); --p2: var(--blau); --p3: var(--faint); --p4: var(--rot);
-  --glas: var(--surface); --shadow: inset 0 1px 0 var(--kante), var(--schatten); --unscharf: none; --radius: 14px; --menue: 58px;
+  --glas: var(--surface); --shadow: inset 0 1px 0 var(--kante), var(--schatten); --radius: 14px;
   --schrift: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; --titel: "Inter Display", var(--schrift);
   --body: var(--schrift); --display: var(--titel);
 }

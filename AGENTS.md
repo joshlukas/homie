@@ -49,11 +49,12 @@ Ein vorgeschlagener Plan ist ein Entwurf. Lesen, bestätigen und ausführen kann
 | `homie/gesundheit.py`, `homie/tag.py` | Modul Gesundheit: liest Home Assistant; `tag.py` liefert nur die Zeitzone |
 | `homie/assistent.py` | Module Aufnahme, Geld, Assistent: lesen den Notiz-Assistenten; geben neue Aufnahmen, Kontoauszüge und Entscheidungen zu Vorschlägen an ihn weiter (`static/hochladen.js`) |
 | `homie/gedaechtnis.py` | Modul Gedächtnis: reicht Fragen an den Gedächtnis-Dienst des Notiz-Assistenten weiter (`/api/frage`, `/api/stand`) ; speichert nichts. Nach außen (Claude) geht eine Frage nur, wenn der Nutzer den Knopf dafür drückt; die Seite dazu ist `static/gedaechtnis.js` |
-| `homie/dokumente.py` | Modul Dokumente: liest Paperless-ngx (nur lesend, nichts wird gespeichert); die Seite dazu ist `static/dokumente.js` |
+| `homie/dokumente.py` | Modul Dokumente: liest Paperless-ngx (nur lesend, nichts wird gespeichert) und zeichnet mit `pdftoppm` die erste Seite scharf; die Seite dazu ist `static/dokumente.js` |
 | `homie/eingang.py` | Eingang: nimmt Texte, Links und Dateien an (`/api/eingang`) und bewahrt die Originale unverändert unter `/data/eingang`. „Gespeichert“ erst nach Schreiben, Sichern und erneutem Lesen; Aufräumen beim Start, danach laufend Vergleich mit der Prüfsumme. Originale nie ändern, Downloads nie im Browser anzeigen. Kopien an den Notiz-Assistenten nur auf Wunsch und nie von selbst ein zweites Mal (er bucht daraus). Im Browser: `static/eingang.js` (Warteschlange, Ziehen), `static/eingang-seite.js` (die Seite), `static/eingang-lager.js` (Lager im Gerät), `static/sw.js` (nimmt „Teilen“ an) |
 | `homie/guide.py` | Tagesguide für „Heute“: zieht aus dem Schnappschuss mit festen Regeln Schlüsse (Hinweise, Agenda, Ampeln). Kein Sprachmodell; jede Regel schweigt, wenn ihre Daten fehlen. Neue Regeln brauchen einen Test in `tests/test_grundgeruest.py` |
 | `homie/bildtag.py` | Bild des Tages: wählt täglich ein Bild aus dem nur lesbar eingehängten Ordner `/bilder`; ausgeliefert unter `GET /api/bild-des-tages` mit fester Bildart (nie HTML oder SVG) |
 | `homie/yamtrack.py` | Gesehenes in Yamtrack eintragen: Prüfung der Aufträge und der kleine Helfer mit Docker-Zugang (`python -m homie yamtrack-helfer`) |
+| `homie/lage.py` | Serverlage für „Heute“ und Blueprint: prüft lesend Dienste, Container und Proxmox (`/api/lage`); „Weiß ich“ schaltet einen Hinweis stumm, bis er sich ändert |
 | `homie/proxmox.py` | Proxmox lesen (VMs, Container, Speicher) |
 | `homie/plaene.py` | Pläne entwerfen und prüfen; enthält bewusst keinen schreibenden Aufruf |
 | `homie/ausfuehren.py` | einzige Stelle, die an Proxmox schreibt: legt nach Bestätigung genau eine neue VM an, löscht nie |

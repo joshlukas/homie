@@ -4,7 +4,7 @@
 
 ![Heute: Kontingent, nächste Termine, eine Entscheidung](docs/bilder/mein-tag.webp)
 
-▶ [Video: Rundgang in zwei Minuten](docs/homie-rundgang.mp4) – zeigt, was Homie macht. Es stammt aus einer früheren Fassung; seit 0.21 sind Menü und Startseite kompakter.
+▶ [Video: Rundgang in zwei Minuten](docs/homie-rundgang.mp4) – zeigt, was Homie macht. Es stammt aus einer früheren Fassung: Menü, Farben und die Seite *Dokumente* sehen heute anders aus, wie auf den Bildern hier.
 
 > Alle Bilder und das Video stammen aus der mitgelieferten Demo mit **erfundenen Daten** (`python scripts/demo.py`). Namen, Beträge, Dokumente und Geräte sind ausgedacht.
 
@@ -16,8 +16,7 @@
 | **Trainingskalender** – jede Woche zählt von Montag bis Sonntag gegen dein Ziel; dazu Monate und Jahre im Vergleich. | ![Trainingskalender](docs/bilder/mein-tag-koerper.webp) |
 | **Neu** – der Plus-Knopf auf jeder Seite: etwas im Eingang ablegen, sprechen, das Gedächtnis fragen. In den **Eingang** kommen Texte, Links, Fotos und beliebige Dateien – getippt, eingefügt, auf die Seite gezogen oder am Android-Handy über „Teilen“ (dafür Homie über https öffnen und installieren). Das Original bleibt unverändert; auf Wunsch wertet der Notiz-Assistent eine Kopie als Notiz oder Beleg aus. Ohne Heimnetz wartet alles auf dem Gerät, bis Homie wieder offen ist. Eine Aufnahme, die nicht gleich ankommt, bleibt im Gerät und wird nachgesendet. | ![Aufnahme](docs/bilder/aufnahme.webp) |
 | **Gedächtnis** – eine Frage stellen, die Antwort kommt aus deinen Notizen, Dokumenten und dem Profil, mit Fundstellen. Beantwortet wird im Heimnetz; an eine KI außerhalb geht eine Frage nur, wenn du den Knopf dafür drückst. Unter *Notizen* steht alles Eingesprochene nach Tagen. | ![Notizen](docs/bilder/gedaechtnis.webp) |
-| **Dokumente** – dein Paperless-ngx-Archiv als Stream: ein Dokument je Bildschirm, mit Zeitachse, Suche im Volltext, Filtern und Leser für das ganze PDF. | ![Dokumente als Stream](docs/bilder/dokumente.webp) |
-| … oder als **Raster** nach Monaten. | ![Dokumente als Raster](docs/bilder/dokumente-raster.webp) |
+| **Dokumente** – dein Paperless-ngx-Archiv als Stream: ein Dokument je Bildschirm, so groß und scharf wie der Bildschirm es zulässt. Suche im Volltext, Angaben und Filter stehen daneben, eine Zeitachse führt durch die Jahre, der Leser zeigt das ganze PDF. | ![Dokumente als Stream](docs/bilder/dokumente.webp) |
 | **Geld** – vom Kontostand aus gerechnet: Girokonto − Kreditkarte − was noch weggeht + was noch reinkommt = frei bis Monatsende. Posten, Buchungen, Ausgaben nach Art und Geteiltes klappen auf. | ![Geld](docs/bilder/finanzen.webp) |
 | **Gesundheit** – Schritte, Puls, Schlaf und mehr aus der Home-Assistant-App des Handys, mit Wochenverlauf. | ![Gesundheit](docs/bilder/gesundheit.webp) |
 | **Blueprint** – dein Heimnetz an einem Ort: ein eigener, handgeschriebener Plan, dessen Abschnitte selbst zu Bereichen werden, der Zustand aller *Dienste*, das *Netz* mit Geräten, VMs und Containern, und der *Assistent*. | ![Blueprint: Dienste](docs/bilder/blueprint-dienste.webp) |
@@ -143,7 +142,7 @@ Eine Sicherung von Homie ist eine Sicherung dieses Volumes. Nur den Eingang, ohn
 
 ## Der Stack
 
-- **homie** – das Dashboard. Läuft im Netz des Rechners (`network_mode: host`), damit die spätere Erkundung Geräte im Heimnetz sehen kann. Ohne Root-Rechte, Dateisystem nur lesbar, schreibt ausschließlich in den Datenordner.
+- **homie** – das Dashboard. Läuft im Netz des Rechners (`network_mode: host`), damit die Erkundung Geräte im Heimnetz sehen kann. Ohne Root-Rechte, Dateisystem nur lesbar, schreibt ausschließlich in den Datenordner.
 - **docker-lesen** – ein Zwischendienst, der Homie einen *nur lesenden* Blick auf Docker gibt (welche Container laufen). Homie bekommt den Docker-Zugang nie direkt, und der Zwischendienst ist nur auf dem Rechner selbst erreichbar. Abschalten mit `HOMIE_DOCKER_LESEN=0`.
 - **bilder-freigabe** – freiwillig und von Haus aus abgeschaltet (`HOMIE_BILDER_FREIGABE=1` schaltet sie ein). Gibt den Bilder-Ordner für das Bild des Tages im Heimnetz frei (Samba, Port 445, ohne Passwort). Sieht nur diesen einen Ordner, läuft ohne Sonderrechte und wird beim ersten Start auf dem Rechner selbst aus dem offiziellen Alpine-Abbild gebaut.
 - **yamtrack-helfer** – freiwillig und von Haus aus abgeschaltet (`HOMIE_YAMTRACK_SCHREIBEN=1` schaltet ihn ein). Trägt Gesehenes aus Sprachnotizen in ein Yamtrack ein, das auf demselben Rechner läuft. Dafür hat dieser eine Helfer den Docker-Zugang – wer den hat, könnte grundsätzlich alles auf dem Rechner. Deshalb ist er von Homie getrennt, nur auf dem Rechner selbst erreichbar, kennt genau zwei Aufträge (Titel suchen, Gesehenes eintragen) und führt nur sein festes Programm im Yamtrack-Container aus. Aufträge nimmt Homie nur vom verbundenen Notiz-Assistenten an (`POST /api/yamtrack`, mit dessen Schlüssel).
@@ -175,11 +174,11 @@ Wer sich von einem KI-Agenten helfen lässt, erzeugt ihm im Onboarding einen eig
 
 ## Gesundheitsdaten vom Handy
 
-Schickt eine Gesundheits-App auf dem Handy ihre Daten an `…/api/health-webhook`, reicht Homie sie unverändert an den Notiz-Assistenten weiter. Das ist der einzige Weg, der ohne Anmeldung etwas annimmt: Die App unterschreibt ihre Lieferung, der Notiz-Assistent prüft die Unterschrift; Homie kennt das Geheimnis der App nicht und speichert nichts. Ohne Unterschrift, bei mehr als 12 MB oder mehr als 30 Lieferungen je Minute lehnt Homie selbst ab.
+Schickt eine Gesundheits-App auf dem Handy ihre Daten an `…/api/health-webhook`, reicht Homie sie unverändert an den Notiz-Assistenten weiter. Dieser Weg braucht weder Anmeldung noch einen Schlüssel von Homie: Die App unterschreibt ihre Lieferung, der Notiz-Assistent prüft die Unterschrift; Homie kennt das Geheimnis der App nicht und speichert nichts. Ohne Unterschrift, bei mehr als 12 MB oder mehr als 30 Lieferungen je Minute lehnt Homie selbst ab.
 
 ## Fotos und Kontoauszüge
 
-Auf der Seite *Aufnahme* lässt sich neben der Sprachnotiz ein Foto aufnehmen oder eine Datei wählen; dasselbe geht über den Plus-Knopf auf jeder Seite. Ein Foto (Kassenbon, Rechnung, Zettel) geht an den Notiz-Assistenten, der es liest und wie eine Sprachnotiz einordnet. Ein Kontoauszug (Umsatz-Export der Bank als CSV oder Excel) geht in die Finanzauswertung. Homie reicht beides nur durch und behält nichts.
+Fotos und Dateien kommen über den Plus-Knopf → *Ablegen* in den Eingang. Dort wählst du, was damit geschehen soll: nur ablegen, als Notiz einordnen, Beleg auswerten oder Kontoauszug einlesen. Bei Notiz und Beleg bekommt der Notiz-Assistent eine Kopie, das Original bleibt im Eingang. Ein Kontoauszug (Umsatz-Export der Bank als CSV oder Excel) geht dagegen nur an die Finanzauswertung, Homie behält ihn nicht; hochladen lässt er sich auch direkt auf der Seite *Geld*.
 
 ## Bild des Tages
 

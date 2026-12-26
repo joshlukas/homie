@@ -1,5 +1,5 @@
 // Ansichten hinter „Heute“: Notizen (Gedächtnis), Gesehen (Mehr) und der Trainingskalender (Gesundheit). Alle lesen denselben Abruf (/api/tag);
-// welche gezeichnet wird, sagt <main data-ansicht>. Alles, was vom Assistenten kommt, geht durch esc(), bevor es ins HTML kommt.
+// welche gezeichnet wird, sagt #ansicht (data-ansicht). Alles, was vom Assistenten kommt, geht durch esc(), bevor es ins HTML kommt.
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const fmtDay = (iso) => new Date(iso + "T12:00").toLocaleDateString("de-DE", {weekday: "short", day: "2-digit", month: "2-digit"});
@@ -143,6 +143,8 @@ document.addEventListener("click", (ev) => {
   else if (b.dataset.trk) T.monat = b.dataset.trk;
   else if (b.dataset.trj) T.monat = b.dataset.trj + "-" + (Number(b.dataset.trj) === new Date().getFullYear() ? String(new Date().getMonth() + 1).padStart(2, "0") : "12");
   else { const [j, m] = T.monat.split("-").map(Number), d = new Date(j, m - 1 + Number(b.dataset.trm), 1); T.monat = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; }
+  const [name, wert] = Object.entries(b.dataset).find(([k]) => /^tr[mkjt]$/.test(k));
   trainingZeichnen();
+  (document.querySelector(`#trkal [data-${name}="${wert}"]:not(:disabled)`) || document.querySelector('#trkal [data-trm="-1"]'))?.focus({preventScroll: true});      // neu gezeichnet: die Tastatur bleibt auf demselben Knopf
 });
 laden();

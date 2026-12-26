@@ -6,6 +6,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOMIE_DATA=/data HOMIE_PORT=809
 RUN useradd --uid 10001 --user-group --no-create-home --shell /usr/sbin/nologin homie \
  && mkdir /data && chown homie:homie /data && chmod 700 /data
 
+# Zeichnet die erste Seite eines Dokuments scharf (homie/dokumente.py); die Schriften springen ein, wenn ein PDF seine nicht mitbringt.
+RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils fonts-liberation fonts-crosextra-carlito fonts-urw-base35 && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir --disable-pip-version-check -r requirements.txt

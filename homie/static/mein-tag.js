@@ -95,10 +95,10 @@ function sammeln(d, G) {
     aus.push({art: "finanzen", id: u.id, titel: `${u.name} ${eur(u.betrag)} teilen?`, neben: `Kartenkauf vom ${kurzTag(u.tag)}`, ja: "Teilen", nein: "Nicht teilen"});
   for (const v of g.training_vorschlaege || [])
     aus.push({art: "training", id: v.id, titel: "War das ein Training?", neben: `${kurzTag(v.tag)}, ${v.von} bis ${v.bis} Uhr, etwa ${v.dauer_min} Minuten`, ja: "Ja, eintragen", nein: "Nein"});
-  // Eingesprochener Termin, der nicht im Kalender steht. Home Assistant liest den Kalender nur; eingetragen wird er deshalb mit einem vorausgefüllten Formular.
   // Überfällige Aufgabe: abhaken oder verwerfen, sonst bleibt sie zwei Wochen lang als überfällig stehen.
   for (const a of G.aufgaben_fragen || [])
     aus.push({art: "aufgabe", id: a.id, titel: `${a.titel}: erledigt?`, neben: `Aufgabe, fällig war ${kurzTag(a.faellig)}`, ja: "Erledigt", nein: "Verwerfen"});
+  // Eingesprochener Termin, der nicht im Kalender steht. Home Assistant liest den Kalender nur; eingetragen wird er deshalb mit einem vorausgefüllten Formular.
   for (const t of G.termin_fragen || []) {
     const tag = t.datum.replaceAll("-", ""), bis = new Date(t.datum + "T12:00"); bis.setDate(bis.getDate() + 1);
     const h = t.uhrzeit ? Number(t.uhrzeit.slice(0, 2)) : 0, zeit = t.uhrzeit && h < 23 ? `${tag}T${t.uhrzeit.replace(":", "")}00/${tag}T${String(h + 1).padStart(2, "0")}${t.uhrzeit.slice(3)}00` : `${tag}/${iso(bis).replaceAll("-", "")}`;
@@ -114,13 +114,14 @@ function sammeln(d, G) {
   return aus;
 }
 function frageZeigen() {
-  const k = $("#entscheiden");
+  const k = $("#entscheiden"), drin = k.contains(document.activeElement) && document.activeElement.textContent;
   if (stelle >= fragen.length) stelle = 0;
   const f = fragen[stelle];
   k.hidden = !f;
   if (!f) { k.innerHTML = ""; return; }
   k.innerHTML = `<p><b>${esc(f.titel)}</b><small>${esc(f.neben)}</small></p>
     <div class="knoepfe">${f.link ? `<a href="${esc(f.link)}" target="_blank" rel="noopener noreferrer">Google Kalender</a>` : ""}<button type="button" data-ja="1"${f.link ? ' class="zweit"' : ""}>${esc(f.ja)}</button>${f.nein ? `<button type="button" data-ja="0">${esc(f.nein)}</button>` : ""}${fragen.length > 1 ? `<button type="button" class="spaeter" data-spaeter>Später</button><span>${stelle + 1} von ${fragen.length}</span>` : ""}</div>`;
+  if (drin) { const n = [...k.querySelectorAll("button, a")]; (n.find((x) => x.textContent === drin) || k.querySelector("[data-spaeter]") || n[0]).focus({preventScroll: true}); }      // neu gezeichnet: die Tastatur bleibt hier
 }
 // Aufgabe in „Als Nächstes“ abhaken
 $("#agenda").addEventListener("click", async (ev) => {

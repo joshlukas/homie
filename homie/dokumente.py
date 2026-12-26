@@ -1,7 +1,7 @@
 """Modul „Dokumente“: liest ein Paperless-ngx-Archiv – alle Dokumente als Liste, Volltextsuche, Vorschaubilder, PDF.
 
 Es wird ausschließlich gelesen. Inhalte der Dokumente werden nicht gespeichert. Nur die Liste (Titel, Datum,
-Absender, Art, Schlagwörter) bleibt fünf Minuten im Arbeitsspeicher, damit nicht jede Ansicht sie neu laden muss.
+Absender, Art, Schlagwörter) bleibt fünf Minuten im Arbeitsspeicher, damit nicht jeder Aufruf sie neu laden muss.
 """
 from __future__ import annotations
 
@@ -59,7 +59,7 @@ async def vorschau(basis: str, token: str, nummer: int) -> tuple[bytes, str]:
         raise DokumenteFehler("Keine Vorschau.") from e
 
 
-# ---------- Dokumentstream: alle Dokumente auf einmal (für Lineal, Filter und Raster), Volltextsuche, PDF ----------
+# ---------- Dokumentstream: alle Dokumente auf einmal (für Zeitachse und Filter), Volltextsuche, PDF ----------
 
 _listen: dict[str, tuple[float, dict]] = {}
 _HILFSMARKEN = {"ai-processed"}      # Arbeitsmarken von Zusatzprogrammen, für Menschen ohne Aussage
@@ -90,8 +90,8 @@ async def alle(basis: str, token: str, frisch: bool = False) -> dict:
             _seiten(s, f"{basis}/api/tags/?fields=id,name,is_inbox_tag"),
             _seiten(s, f"{basis}/api/documents/?ordering=-created&fields=id,title,created,added,correspondent,document_type,tags,page_count"))
     n_von, n_art = {x["id"]: x["name"] for x in von}, {x["id"]: x["name"] for x in arten}
-    n_marke = {x["id"]: x["name"] for x in marken if x["name"] not in _HILFSMARKEN}
-    eingang = {x["id"] for x in marken if x.get("is_inbox_tag")}
+    eingang = {x["id"] for x in marken if x.get("is_inbox_tag")}         # steht als eigene Angabe da, nicht noch einmal als Schlagwort
+    n_marke = {x["id"]: x["name"] for x in marken if x["name"] not in _HILFSMARKEN and x["id"] not in eingang}
     aus = {"anzahl": len(dokumente), "archiv": basis, "stand": int(time.time()), "dokumente": [{
         "id": d["id"], "titel": d.get("title") or "Ohne Titel", "datum": (d.get("created") or "")[:10], "neu": (d.get("added") or "")[:10],
         "von": n_von.get(d.get("correspondent"), ""), "art": n_art.get(d.get("document_type"), ""),
@@ -128,3 +128,34 @@ async def datei(basis: str, token: str, nummer: int, laden: bool = False) -> tup
                 return inhalt, r.headers.get("Content-Type", "application/pdf").split(";")[0], name
     except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as e:
         raise DokumenteFehler("Das Archiv ist gerade nicht erreichbar.") from e
+
+
+KANTEN = (1400, 2200, 3200)            # lange Kante des Bildes; so bleibt auch ein meterlanger Kassenbon klein
+_zeichner = asyncio.Semaphore(2)      # höchstens zwei Seiten gleichzeitig zeichnen
+
+
+async def seite(basis: str, token: str, nummer: int, kante: int) -> bytes:
+    """Die erste Seite des PDFs als scharfes Bild (JPEG). Das Archiv selbst liefert nur 500 Punkte breite Vorschaubilder.
+
+    Gezeichnet wird von pdftoppm in einem eigenen Prozess: eine kaputte Datei kann Homie so nicht mitreißen. Nichts wird gespeichert."""
+    async with _zeichner:
+        inhalt, art, _ = await datei(basis, token, nummer)
+        if art != "application/pdf" and not inhalt.startswith(b"%PDF"):
+            raise DokumenteFehler("Kein PDF.")
+        try:
+            p = await asyncio.create_subprocess_exec(
+                "pdftoppm", "-f", "1", "-l", "1", "-singlefile", "-cropbox", "-scale-to", str(kante), "-jpeg", "-jpegopt", "quality=88", "-",
+                stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+        except OSError as e:
+            raise DokumenteFehler("Kein Zeichner für PDFs vorhanden.") from e
+        try:
+            bild, _ = await asyncio.wait_for(p.communicate(inhalt), 20)
+        except asyncio.TimeoutError as e:
+            raise DokumenteFehler("Die Seite ließ sich nicht zeichnen.") from e
+        finally:
+            if p.returncode is None:      # Zeitgrenze erreicht oder Homie wird beendet
+                p.kill()
+                await p.wait()
+    if not bild.startswith(b"\xff\xd8"):
+        raise DokumenteFehler("Die Seite ließ sich nicht zeichnen.")
+    return bild

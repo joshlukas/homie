@@ -46,14 +46,14 @@
 {% endif %}
 
 {% if not beispiel and not erkundung.laeuft %}
-<details class="mehr hand"{% if hand %} open{% endif %}>
+<details class="mehr hand" id="hand"{% if hand %} open{% endif %}>
   <summary>Ein Dienst fehlt? Von Hand hinzufügen</summary>
-  <form method="post" action="/dienst/neu" class="glas leer">
+  <form method="post" action="/dienst/neu#hand" class="glas leer">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <p class="leiser">Manche Dienste sind nur über einen Namen erreichbar, etwa hinter einem Proxy. Trag die Adresse ein, unter der du den Dienst im Browser öffnest – Homie sieht nach, was dort läuft.</p>
     {% if hand %}<p class="meldung" role="alert">{{ hand }}</p>{% endif %}
     <label for="adresse">Adresse</label>
-    <input id="adresse" name="adresse" type="text" inputmode="url" placeholder="https://cloud.beispiel.de" autocapitalize="off" spellcheck="false" required>
+    <input id="adresse" name="adresse" type="text" inputmode="url" value="{{ adresse }}" placeholder="https://cloud.beispiel.de" autocapitalize="off" spellcheck="false" required>
     <button type="submit">Nachsehen und hinzufügen</button>
   </form>
 </details>
@@ -84,7 +84,7 @@
       {% if d.felder %}
       <details class="eingabe"{% if kartenfehler.get(d.id) %} open{% endif %}>
         <summary class="knopf">Verbinden</summary>
-        <form method="post" action="/dienst/{{ d.id }}/verbinden" autocomplete="off">
+        <form method="post" action="/dienst/{{ d.id }}/verbinden#dienst-{{ d.id }}" autocomplete="off">
           <input type="hidden" name="csrf" value="{{ csrf }}">
           {% for f in d.felder %}
           <label for="f-{{ d.id }}-{{ f.name }}">{{ f.titel }}</label>
@@ -180,7 +180,7 @@
     <button type="submit" class="text">Schlüssel entziehen</button>
   </form>
   {% endfor %}
-  <form method="post" action="/helfer/neu" class="reihe">
+  <form method="post" action="/helfer/neu#helfer" class="reihe">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <label for="helfer-name" class="unsichtbar">Name des Agenten</label>
     <input id="helfer-name" name="name" type="text" placeholder="Name, z. B. Claude am Notebook" maxlength="40" required>

@@ -8,14 +8,16 @@ import json
 import pathlib
 import re
 import secrets
+import shutil
 import tempfile
 import unittest
+import unittest.mock
 
 import aiohttp
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
-from homie import erkundung, gedaechtnis, katalog, meintag, module, yamtrack
+from homie import dokumente, erkundung, gedaechtnis, katalog, meintag, module, yamtrack
 from homie.config import laden
 from homie.server import K_ABLAGE, K_DB, K_ERK, app_bauen
 
@@ -122,6 +124,10 @@ async def _pl_namen(request):
 async def _pl_pdf(request):
     return web.Response(body=b"%PDF-1.7 " + b"x" * 200_000, content_type="application/pdf",
                         headers={"Content-Disposition": 'attachment; filename="Beleg Nr. 2 (Kopie).pdf"'})
+
+
+KLEINES_PDF = (b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
+               b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] >>\nendobj\ntrailer\n<< /Size 4 /Root 1 0 R >>\n%%EOF\n")
 
 
 async def _pl_zahlen(request):
@@ -477,7 +483,7 @@ class Erkunden(unittest.IsolatedAsyncioTestCase):
         r = await self.c.post(f"/dienst/{d['id']}/verbinden", data={"csrf": self.csrf, "token": GUT}, allow_redirects=False)
         self.assertEqual(r.status, 303)
         self.assertTrue({"aufnahme", "finanzen"} <= self.aktiv())
-        # Aufnahme: der große Knopf; was daraus wurde, steht in „Mein Tag“
+        # Aufnahme: der große Knopf; was daraus wurde, steht auf „Heute“
         r = await self.c.get("/m/aufnahme")
         text = await r.text()
         self.assertEqual(r.status, 200)
@@ -564,7 +570,7 @@ class Erkunden(unittest.IsolatedAsyncioTestCase):
         # Übersicht: Zustand in diesem Augenblick; ein Dienst, der nicht antwortet, fällt auf
         self.app[K_DB].ausfuehren("INSERT INTO dienst (art, name, adresse, zustand, gefunden, details) VALUES ('medien','Abgeschaltet','http://127.0.0.1:1','gefunden',0,'{\"quelle\": \"hand\"}')")
         r = await self.c.get("/", allow_redirects=False)
-        self.assertEqual(r.headers["Location"], "/blueprint")          # „Mein Tag“ ist hier noch nicht freigeschaltet
+        self.assertEqual(r.headers["Location"], "/blueprint")          # „Heute“ ist hier noch nicht freigeschaltet
         r = await self.c.get("/blueprint", allow_redirects=False)
         self.assertEqual(r.headers["Location"], "/blueprint/dienste")  # ohne eigenen Plan ist „Dienste“ der erste Bereich
         text = await (await self.c.get("/blueprint/dienste")).text()
@@ -844,7 +850,7 @@ class Erkunden(unittest.IsolatedAsyncioTestCase):
         d = await (await self.c.get("/api/dokumente")).json()
         self.assertEqual((d["anzahl"], d["archiv"]), (3, f"http://127.0.0.1:{self.paperless}"))
         self.assertEqual(d["dokumente"][0], {"id": 1, "titel": "Beleg 1", "datum": "2026-03-01", "neu": "2026-03-10", "von": "Stadtwerke", "art": "Rechnung",
-                                             "tags": ["Wohnung"], "seiten": 2, "eingang": True})
+                                             "tags": [], "seiten": 2, "eingang": True})
         self.assertNotIn(GUT, json.dumps(d))
         # Volltextsuche mit Auszug (ohne HTML aus dem Archiv)
         t = await (await self.c.get("/api/dokumente/suche?q=beleg+2")).json()
@@ -860,9 +866,20 @@ class Erkunden(unittest.IsolatedAsyncioTestCase):
         r = await self.c.get("/m/dokumente/pdf/2?laden=1")
         self.assertEqual(r.headers["Content-Disposition"], "attachment; filename*=UTF-8''Beleg%20Nr.%202%20(Kopie).pdf")
         self.assertEqual((await self.c.get("/m/dokumente/pdf/abc")).status, 404)
+        # die scharfe erste Seite: nur feste Größen; eine kaputte Datei ergibt 404, dann bleibt das Vorschaubild stehen
+        for pfad in ("/m/dokumente/seite/2", "/m/dokumente/seite/2?k=99999", "/m/dokumente/seite/2?k=1400"):
+            self.assertEqual((await self.c.get(pfad)).status, 404, pfad)
+        if shutil.which("pdftoppm"):
+            with unittest.mock.patch.object(dokumente, "datei", unittest.mock.AsyncMock(return_value=(KLEINES_PDF, "application/pdf", "x.pdf"))):
+                r = await self.c.get("/m/dokumente/seite/2?k=1400")
+                self.assertEqual((r.status, r.content_type), (200, "image/jpeg"))
+                self.assertIn(bytes([5, 120, 4, 26]), (await r.read())[:1000])          # 1400 hoch, 1050 breit
+        with unittest.mock.patch.object(dokumente, "datei", unittest.mock.AsyncMock(return_value=(KLEINES_PDF, "application/pdf", "x.pdf"))), \
+                unittest.mock.patch.dict("os.environ", {"PATH": ""}):
+            self.assertEqual((await self.c.get("/m/dokumente/seite/2?k=1400")).status, 404)       # ohne Zeichner
         # ohne Anmeldung: nichts davon
         self.c.session.cookie_jar.clear()
-        for pfad in ("/m/dokumente", "/m/dokumente/vorschau/2", "/m/dokumente/pdf/2"):
+        for pfad in ("/m/dokumente", "/m/dokumente/vorschau/2", "/m/dokumente/seite/2?k=1400", "/m/dokumente/pdf/2"):
             self.assertEqual((await self.c.get(pfad, allow_redirects=False)).status, 303, pfad)
         for pfad in ("/api/dokumente", "/api/dokumente/suche?q=beleg"):
             self.assertEqual((await self.c.get(pfad)).status, 401, pfad)

@@ -12,7 +12,7 @@ services:
     pull_policy: always                      # bei jedem Start nach einem neueren Image sehen
     container_name: homie
     restart: unless-stopped
-    # Im Heimnetz des Rechners (kein abgeschottetes Docker-Netz): nur so kann Homie später
+    # Im Heimnetz des Rechners (kein abgeschottetes Docker-Netz): nur so kann Homie
     # Geräte und Dienste im Heimnetz selbst finden. Erreichbar unter http://<Rechner>:8090
     network_mode: host
     environment:

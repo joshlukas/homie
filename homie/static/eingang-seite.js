@@ -152,12 +152,14 @@ function gespeicherte(e) {
 }
 function rueckgaengig(e) {
   const m = $("eingangstand"); m.replaceChildren(el("span", "", `„${e.titel}“ liegt im Papierkorb.`), knopf("Rückgängig", async () => { await tun(e.id + "/wiederherstellen"); m.hidden = true; }));
-  m.className = "warte"; m.hidden = false; m.dataset.art = "korb";
+  m.className = "warte"; m.hidden = false; m.dataset.art = "korb"; m.dataset.id = e.id;
 }
 async function tun(weg) {
   try {
     const r = await fetch("/api/eingang/" + weg, {method: "POST", headers: {"X-Homie-CSRF": Eingang.csrf}}), j = await r.json().catch(() => ({}));
     if (!r.ok || !j.ok) throw new Error(j.fehler || (r.status === 403 ? "Bitte die Seite neu laden." : "Fehler " + r.status));
+    const m = $("eingangstand");      // „liegt im Papierkorb“ stimmt nicht mehr, sobald mit demselben Eintrag etwas anderes geschieht
+    if (m.dataset.art === "korb" && weg.startsWith(m.dataset.id + "/")) m.hidden = true;
     await laden(); return true;
   } catch (e) { sage(e instanceof TypeError ? "Keine Verbindung zu Homie." : e.message, "schlecht"); await laden(); return false; }
 }
