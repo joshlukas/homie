@@ -1,0 +1,32 @@
+{% extends "basis.html" %}
+{% block titel %}Homie – Eingang{% endblock %}
+{% block kopf %}<link rel="stylesheet" href="/static/eingang.css">{% endblock %}
+{% block koerper %}eingang{% endblock %}
+{% block inhalt %}
+<section class="kopf"><h1>Eingang</h1></section>
+<form id="wurf" class="glas wurf" data-grenze="{{ grenze }}"{% if weitergabe %} data-weiter="1"{% endif %} autocomplete="off">
+  <textarea id="wurftext" aria-label="Text oder Link" placeholder="Text oder Link einfügen"></textarea>
+  <ul id="wurfliste" class="wurfliste"></ul>
+  <fieldset class="ziele"{% if not weitergabe and not geld %} hidden{% endif %}><legend>Was soll damit geschehen?</legend>
+    <label><input type="radio" name="ziel" value="" checked><span>Nur ablegen</span></label>
+    {% if weitergabe %}<label><input type="radio" name="ziel" value="notiz"><span>Als Notiz</span></label>
+    <label><input type="radio" name="ziel" value="beleg"><span>Beleg auswerten</span></label>{% endif %}
+    {% if geld %}<label><input type="radio" name="ziel" value="auszug"><span>Kontoauszug einlesen</span></label>{% endif %}
+  </fieldset>
+  <div class="reihe">
+    <button type="button" class="leise" data-wahl="datei">Datei</button><button type="button" class="leise" data-wahl="foto">Foto</button>
+    <button id="wurfknopf" type="submit" class="ab">Ablegen</button>
+  </div>
+  <input id="wurfdatei" type="file" multiple hidden>
+  <p id="wurflage" class="lage" role="status"></p>
+</form>
+<p id="wurfhinweis" class="wurfhinweis">Unverschlüsselt gespeichert, bitte keine Passwörter ablegen.</p>
+<div id="eingangstand" class="warte" role="status" hidden></div>
+<ul id="eingangliste" class="glas ablage" hidden></ul>
+<p id="eingangleer" class="korb leiser" hidden></p>
+<p class="korb"><button id="mehr" type="button" class="leise" hidden>Ältere zeigen</button></p>
+<p class="korb"><button id="korb" type="button" class="text" hidden></button></p>
+<p id="teilen" class="korb leiser klein" hidden></p>
+{# hier unten, damit es nach eingang.js aus dem Menü läuft #}
+<script src="/static/eingang-seite.js" defer></script>
+{% endblock %}

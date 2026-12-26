@@ -27,7 +27,10 @@ MAX_AUSZUG = 5_000_000
 
 
 class AssistentFehler(Exception):
-    """Meldung, die dem Nutzer gezeigt werden kann."""
+    """Meldung, die dem Nutzer gezeigt werden kann. unklar = der Assistent könnte die Lieferung trotz des Fehlers bekommen haben."""
+    def __init__(self, text: str, unklar: bool = False):
+        super().__init__(text)
+        self.unklar = unklar
 
 
 async def _holen(basis: str, token: str, pfad: str) -> dict:
@@ -104,9 +107,10 @@ async def aufnahme_senden(basis: str, token: str, ton: bytes, art: str, zeit: st
                     return str(antwort.get("name", ""))
                 if r.status == 413:
                     raise AssistentFehler("Die Aufnahme ist leer oder zu groß.")
-                raise AssistentFehler(str(antwort.get("fehler") or f"Fehler {r.status}")[:200])
+                raise AssistentFehler(str(antwort.get("fehler") or f"Fehler {r.status}")[:200], unklar=r.status >= 500)
     except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError) as e:
-        raise AssistentFehler("Der Notiz-Assistent ist gerade nicht erreichbar.") from e
+        # Kam gar keine Verbindung zustande, ist sicher nichts angekommen; bei allem anderen lässt sich das nicht sagen.
+        raise AssistentFehler("Der Notiz-Assistent ist gerade nicht erreichbar.", unklar=not isinstance(e, aiohttp.ClientConnectorError)) from e
 
 
 async def auszug_senden(basis: str, token: str, inhalt: bytes) -> dict:

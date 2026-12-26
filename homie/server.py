@@ -47,6 +47,8 @@ K_AGENT = web.RequestKey("agent", str)
 K_LAUF = web.AppKey("lauf", dict)
 K_LAGE = web.AppKey("lage", lage.Lage)
 K_EINGANG = web.AppKey("eingang", eingang.Eingang)
+K_AUFTRAEGE = web.AppKey("auftraege", set)      # laufende Übergaben aus dem Eingang an den Notiz-Assistenten
+TEILEN_WEG = "/eingang/teilen"
 K_MARKEN = web.AppKey("marken", dict)       # kurzlebige Marken für den Rahmen mit dem eigenen Plan: Marke → gültig bis
 K_BRIEFE = web.AppKey("briefe", dict)       # Bremse für den Briefkasten der Gesundheits-App: Absender → Zeitpunkte
 BRIEFKASTEN = "/api/health-webhook"
@@ -93,6 +95,10 @@ async def kopfzeilen(request: web.Request, handler):
     if request.path.startswith("/static/"):
         # Skripte und Gestaltung nie ungeprüft aus dem Zwischenspeicher: Sonst läuft nach einem Update eine alte Seite gegen neue Daten.
         # Der Browser fragt kurz nach (ETag) und lädt nur, was sich geändert hat. Schriften ändern sich nicht.
+        if request.path.endswith(".webmanifest"):
+            antwort.headers["Content-Type"] = "application/manifest+json"
+        elif request.path == "/static/sw.js":
+            antwort.headers["Service-Worker-Allowed"] = "/eingang"
         antwort.headers["Cache-Control"] = "public, max-age=2592000" if request.path.startswith("/static/schrift/") and request.path.endswith(".woff2") else "no-cache"
     elif "Cache-Control" not in antwort.headers:
         antwort.headers["Cache-Control"] = "no-store"
@@ -101,9 +107,20 @@ async def kopfzeilen(request: web.Request, handler):
     return antwort
 
 
+TEILEN_ABSAGE = """<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Homie – nicht gespeichert</title><link rel="stylesheet" href="/static/homie.css"><main><h1>Nicht gespeichert</h1>
+<p>Öffne Homie einmal und teile dann noch einmal.</p><p><a href="/eingang">Homie öffnen</a></p></main></html>"""
+
+
 @web.middleware
 async def herkunft(request: web.Request, handler):
     """Schreibende Aufrufe nur von der eigenen Seite (Schutz vor fremden Webseiten, die Formulare abschicken)."""
+    if request.path == TEILEN_WEG:
+        # „Teilen“ vom Handy fängt der Service Worker im Gerät ab (static/sw.js). Kommt es hier an, läuft er nicht:
+        # immer dieselbe Absage, ohne den Inhalt zu lesen – für diesen Weg gibt es keine Annahme ohne Sicherheitsmarke.
+        absage = web.Response(text=TEILEN_ABSAGE, content_type="text/html", status=503 if request.method == "POST" else 404)
+        absage.force_close()
+        return absage
     if request.method not in ("GET", "HEAD", "OPTIONS"):
         origin = request.headers.get("Origin")
         if origin is not None:
@@ -835,6 +852,52 @@ async def aufnahme_senden(request: web.Request) -> web.Response:
     return web.json_response({"ok": True, "name": name})
 
 
+async def eingang_seite(request: web.Request) -> web.Response:
+    """Ablegen geht immer; die Auswahl, was der Assistent damit tun soll, gibt es nur, wenn er verbunden ist."""
+    return _seite(request, "eingang.html", weitergabe=_ist_aktiv(request.app, "aufnahme"), geld=_ist_aktiv(request.app, "finanzen"),
+                  grenze=request.app[K_EINST].eingang_max)
+
+
+def _uebergeben(app: web.Application, kennung: str) -> None:
+    aufgabe = asyncio.create_task(_uebergabe(app, kennung))
+    app[K_AUFTRAEGE].add(aufgabe)
+    aufgabe.add_done_callback(app[K_AUFTRAEGE].discard)
+
+
+async def _uebergabe(app: web.Application, kennung: str) -> None:
+    """Gibt dem Notiz-Assistenten eine Kopie. Wird Homie dabei beendet, bleibt „laeuft“ stehen und gilt beim nächsten Start als unklar."""
+    ein = app[K_EINGANG]
+    z = await asyncio.to_thread(ein.weiter_nehmen, kennung)
+    if z is None:
+        return
+    stand, text = "fertig", ""
+    try:
+        zugang = _zugang(app, "assistent", ("token",))
+        if zugang is None:
+            raise eingang.EingangFehler(409, "Der Notiz-Assistent ist nicht verbunden.")
+        inhalt, art = await asyncio.to_thread(ein.weiter_inhalt, z, assistent.MAX_AUFNAHME, gedaechtnis.MAX_NOTIZ)
+        await assistent.aufnahme_senden(zugang[0], zugang[1]["token"], inhalt, art, str(z["weiter_zeit"]))
+        meintag._merker.clear()
+    except eingang.EingangFehler as e:
+        stand, text = "gescheitert", str(e)
+    except assistent.AssistentFehler as e:
+        stand, text = "unklar" if e.unklar else "gescheitert", str(e)
+    except Exception as e:  # nie als übergeben melden, was nicht sicher übergeben ist
+        print(f"Eingang: Übergabe abgebrochen ({type(e).__name__})", flush=True)
+        stand, text = "unklar", "Die Übergabe wurde unerwartet abgebrochen."
+    await asyncio.to_thread(ein.weiter_ende, kennung, stand, text)
+
+
+async def api_eingang_weiter(request: web.Request) -> web.Response:
+    kennung = request.match_info["id"]
+    try:
+        await asyncio.to_thread(request.app[K_EINGANG].weiter_anfordern, kennung, request.match_info["ziel"], request.query.get("trotzdem") == "1")
+    except eingang.EingangFehler as e:
+        return web.json_response({"ok": False, "fehler": str(e)}, status=e.status)
+    _uebergeben(request.app, kennung)
+    return web.json_response({"ok": True})
+
+
 async def api_eingang(request: web.Request) -> web.Response:
     try:
         vor = max(0, int(request.query.get("vor", "0")))
@@ -849,13 +912,15 @@ async def api_eingang_annehmen(request: web.Request) -> web.Response:
     try:
         groesse = int(kopf("Groesse")) if kopf("Groesse") else request.content_length
         antwort = await request.app[K_EINGANG].annehmen(request.content, kopf("Id"), kopf("Art"), kopf("Quelle"), eingang.name_lesen(kopf("Name")),
-                                                        kopf("Mime"), groesse, kopf("Sha256"))
+                                                        kopf("Mime"), groesse, kopf("Sha256"), kopf("Ziel"), int(kopf("Zeit") or 0))
     except ValueError:
         return web.json_response({"ok": False, "fehler": "Ungültige Anfrage."}, status=400)
     except eingang.EingangFehler as e:
         antwort = web.json_response({"ok": False, "fehler": str(e)}, status=e.status)
         antwort.force_close()        # der Rest des Inhalts wird nicht mehr gelesen
         return antwort
+    if kopf("Ziel"):
+        _uebergeben(request.app, kopf("Id"))      # tut nichts, wenn der Auftrag schon genommen ist
     return web.json_response(antwort)
 
 
@@ -879,6 +944,8 @@ async def _eingang_betreuen(app: web.Application):
     """Räumt beim Start auf und vergleicht danach stündlich einige Dateien mit ihrer Prüfsumme."""
     ein = app[K_EINGANG]
     await asyncio.to_thread(ein.aufraeumen)
+    for kennung in await asyncio.to_thread(ein.weiter_wartend):
+        _uebergeben(app, kennung)
 
     async def runde() -> None:
         while True:
@@ -889,8 +956,10 @@ async def _eingang_betreuen(app: web.Application):
                 print(f"Eingang: Nachprüfung gescheitert ({type(e).__name__})", flush=True)
     aufgabe = asyncio.create_task(runde())
     yield
-    aufgabe.cancel()
-    await asyncio.gather(aufgabe, return_exceptions=True)
+    offen = [aufgabe, *app[K_AUFTRAEGE]]
+    for a in offen:
+        a.cancel()
+    await asyncio.gather(*offen, return_exceptions=True)
 
 
 def _gedaechtnis(request: web.Request) -> tuple[str, str] | None:
@@ -1280,6 +1349,7 @@ def app_bauen(einst: Einstellungen, erkundung_ziele: list[str] | None = None, er
     app[K_MARKEN] = {}
     app[K_LAGE] = lage.Lage(app[K_DB])
     app[K_EINGANG] = eingang.Eingang(db, einst.daten, einst.eingang_max, einst.eingang_frei, min(einst.eingang_frei, 1024 ** 3))
+    app[K_AUFTRAEGE] = set()
     app.cleanup_ctx.append(_eingang_betreuen)
     plaene.unterbrochene_markieren(db)
     app[K_JINJA] = jinja2.Environment(
@@ -1336,7 +1406,9 @@ def app_bauen(einst: Einstellungen, erkundung_ziele: list[str] | None = None, er
         web.get("/agent/plaene", agent_plaene),
         web.post("/agent/plaene", agent_plan_vorschlagen),
         web.post("/m/aufnahme/senden", aufnahme_senden),
+        web.get("/eingang", eingang_seite),
         web.get("/api/eingang", api_eingang),
+        web.post("/api/eingang/{id:[0-9a-f-]{36}}/weiter/{ziel:notiz|beleg}", api_eingang_weiter),
         web.post("/api/eingang", api_eingang_annehmen),
         web.post("/api/eingang/{id:[0-9a-f-]{36}}/{was:loeschen|wiederherstellen|endgueltig}", api_eingang_aendern),
         web.get("/eingang/{id:[0-9a-f-]{36}}/original", eingang_original),

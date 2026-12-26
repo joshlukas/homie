@@ -17,12 +17,10 @@
 {%- if gesehen_da %}<a href="/m/gesehen"{{ hier("/m/gesehen") }}>Gesehen</a>{% endif %}
 {%- for s in eigene_seiten %}<a href="/s/{{ s.id }}">{{ s.titel }}</a>{% endfor %}
 <form method="post" action="/logout" class="abmelden"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit">Abmelden</button></form></div></details></div>
-{%- if "aufnahme" in aktiv %}
-<details class="plus"><summary aria-label="Neu: sprechen, tippen, Foto oder Frage">{{ bild('<path d="M12 5v14M5 12h14"/>') }}<span>Neu</span></summary><div class="menueblatt">
-<a href="/m/aufnahme?start=1">Sprechen</a>{% if "gedaechtnis" in aktiv %}<a href="/m/gedaechtnis#notiz">Notiz tippen</a>{% endif %}
-<button type="button" data-waehlen="foto">Foto aufnehmen</button><button type="button" data-waehlen="datei">Datei oder Kontoauszug</button>
-{% if "gedaechtnis" in aktiv %}<a href="/m/gedaechtnis#frage">Gedächtnis fragen</a>{% endif %}
-<input type="file" multiple hidden data-hochladen data-meldung="plusmeldung" data-csrf="{{ csrf }}"></div></details>
-<p id="plusmeldung" data-klasse="plusmeldung" class="plusmeldung" role="status" hidden></p>
-<script src="/static/hochladen.js" defer></script>
-{%- endif %}</nav>
+
+<details class="plus"><summary aria-label="Neu: ablegen, sprechen oder fragen">{{ bild('<path d="M12 5v14M5 12h14"/>') }}<span>Neu</span></summary><div class="menueblatt">
+<a href="/eingang">Ablegen</a>{% if "aufnahme" in aktiv %}<a href="/m/aufnahme?start=1">Sprechen</a>{% endif %}
+{%- if "gedaechtnis" in aktiv %}<a href="/m/gedaechtnis#frage">Gedächtnis fragen</a>{% endif %}</div></details>
+<p id="eingangmeldung" class="eingangmeldung" role="status" hidden></p>
+<script src="/static/eingang-lager.js" defer></script>
+<script src="/static/eingang.js" id="eingangskript" data-csrf="{{ csrf }}" defer></script></nav>

@@ -1,0 +1,13 @@
+{
+  "id": "/", "name": "Homie", "short_name": "Homie", "lang": "de", "start_url": "/", "scope": "/", "display": "standalone",
+  "background_color": "#121428", "theme_color": "#121428",
+  "icons": [
+    {"src": "/static/symbol-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/static/symbol-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "/static/symbol-maske.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ],
+  "share_target": {
+    "action": "/eingang/teilen", "method": "POST", "enctype": "multipart/form-data",
+    "params": {"title": "title", "text": "text", "url": "url", "files": [{"name": "dateien", "accept": ["*/*"]}]}
+  }
+}

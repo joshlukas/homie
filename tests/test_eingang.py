@@ -1,6 +1,7 @@
 """Prüft den Eingang: Originale kommen bytegleich an, nichts geht bei Abbruch oder Absturz verloren, nichts liegt doppelt."""
 import asyncio
 import hashlib
+import json
 import os
 import re
 import secrets
@@ -13,12 +14,13 @@ from pathlib import Path
 from unittest import mock
 from urllib.parse import quote
 
+from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
-from homie import eingang
+from homie import eingang, module
 from homie.config import laden
 from homie.db import Datenbank
-from homie.server import K_DB, K_EINGANG, app_bauen
+from homie.server import K_ABLAGE, K_AUFTRAEGE, K_DB, K_EINGANG, app_bauen
 
 PW = secrets.token_urlsafe(18)
 neu = lambda: str(uuid.uuid4())
@@ -38,7 +40,7 @@ class Strom:
         return b""
 
 
-class Schnittstelle(unittest.IsolatedAsyncioTestCase):
+class MitHomie(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.app = app_bauen(laden({"HOMIE_DATA": self.tmp.name, "HOMIE_DOCKER_LESEN": "0", "HOMIE_EINGANG_MAX_MB": "2", "HOMIE_EINGANG_FREI_GB": "0"}))
@@ -67,6 +69,8 @@ class Schnittstelle(unittest.IsolatedAsyncioTestCase):
     def reste(self):
         return list((Path(self.tmp.name) / "eingang" / "tmp").iterdir())
 
+
+class Schnittstelle(MitHomie):
     async def test_nur_angemeldet_und_mit_sicherheitsmarke(self):
         kopf = {"X-Eingang-Id": neu(), "X-Eingang-Art": "datei", "Content-Type": "application/octet-stream"}
         self.assertEqual((await self.c.post("/api/eingang", data=b"x", headers=kopf)).status, 403)
@@ -160,6 +164,135 @@ class Schnittstelle(unittest.IsolatedAsyncioTestCase):
         a = await asyncio.to_thread(self.ein.liste, False, 0, 3)
         b = await asyncio.to_thread(self.ein.liste, False, a["eintraege"][-1]["nr"], 3)
         self.assertEqual((len(a["eintraege"]), a["weitere"], len(b["eintraege"]), b["weitere"]), (3, True, 1, False))
+
+
+JPEG = b"\xff\xd8\xff\xe0" + b"bild" * 900
+
+
+class Weitergabe(MitHomie):
+    """Kopien an den Notiz-Assistenten: erst nach dem Speichern, nie von selbst ein zweites Mal."""
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.bekommen, self.antwort = [], lambda: web.json_response({"ok": True, "name": "x"})
+
+        async def aufnahme(request):
+            self.bekommen.append((request.headers["Content-Type"], request.headers["X-Aufnahme-Zeit"], await request.read()))
+            return self.antwort()
+        dienst = web.Application()
+        dienst.add_routes([web.post("/api/aufnahme", aufnahme)])
+        self.dienst = TestServer(dienst)
+        await self.dienst.start_server()
+        db = self.app[K_DB]
+        nr = db.ausfuehren("INSERT INTO dienst (art, name, adresse, zustand, gefunden, details) VALUES ('assistent','Assistent',?,'verbunden',0,?)",
+                           (f"http://127.0.0.1:{self.dienst.port}", json.dumps({"kennung": "notizdienst"}))).lastrowid
+        self.app[K_ABLAGE].setzen(module.schluesselname(nr, "token"), "nur-fuer-den-test")
+
+    async def asyncTearDown(self):
+        await super().asyncTearDown()
+        await self.dienst.close()
+
+    async def stand(self, k):
+        while self.app[K_AUFTRAEGE]:
+            await asyncio.sleep(0.01)
+        return next((e["weiter_stand"], e["weiter_text"]) for e in await self.liste() if e["id"] == k)
+
+    async def weiter(self, k, ziel, zusatz=""):
+        return await self.tun(k, f"weiter/{ziel}{zusatz}")
+
+    async def test_nur_ablegen_gibt_nichts_weiter(self):
+        k = neu()
+        await self.senden(JPEG, k)
+        self.assertEqual((await self.stand(k), self.bekommen), (("", ""), []))
+        # nachträglich, auf Wunsch
+        self.assertEqual(await self.weiter(k, "beleg"), 200)
+        self.assertEqual((await self.stand(k))[0], "fertig")
+        self.assertEqual([(a, i) for a, _, i in self.bekommen], [("image/jpeg", JPEG)])
+
+    async def test_notiz_und_beleg_genau_einmal(self):
+        n, b, b2 = neu(), neu(), neu()
+        for _ in range(3):                                                                # Antwort ging verloren, das Gerät sendet erneut
+            await self.senden("  Brot gekauft\n".encode(), n, "text", Ziel="notiz")
+        for k in (b, b2):
+            await self.senden(JPEG + k.encode(), k, Ziel="beleg", Zeit="1700000000")
+        self.assertEqual([(await self.stand(k))[0] for k in (n, b, b2)], ["fertig"] * 3)
+        self.assertEqual(len(self.bekommen), 3)
+        self.assertIn(("text/plain; charset=utf-8", b"Brot gekauft"), [(a, i) for a, _, i in self.bekommen])
+        # der Assistent benennt nach der Sekunde: zwei Belege vom selben Zeitpunkt dürfen sich dort nicht überschreiben
+        self.assertEqual({z for a, z, _ in self.bekommen if a == "image/jpeg"}, {"1700000000", "1700000001"})
+        self.assertEqual(await self.weiter(n, "notiz"), 409)
+        self.assertEqual(await self.weiter(n, "notiz", "?trotzdem=1"), 409)
+        self.assertEqual(await (await self.c.get(f"/eingang/{n}/original")).read(), b"  Brot gekauft\n")
+
+    async def test_abgelehnt_ist_wiederholbar_unklar_nur_mit_bestaetigung(self):
+        k = neu()
+        self.antwort = lambda: web.json_response({"fehler": "Kein Platz"}, status=413)
+        self.assertEqual((await self.senden(JPEG, k, Ziel="beleg"))[0], 200)              # gespeichert ist es trotzdem
+        self.assertEqual((await self.stand(k))[0], "gescheitert")
+        for unklar in (lambda: web.json_response({"fehler": "Speicher hängt"}, status=502), lambda: web.Response(text="kein JSON")):
+            self.antwort = unklar
+            self.assertEqual(await self.weiter(k, "beleg", "?trotzdem=1"), 200)
+            self.assertEqual((await self.stand(k))[0], "unklar")
+            self.assertEqual(await self.weiter(k, "beleg"), 409)
+        self.assertEqual(len(self.bekommen), 3)
+        self.antwort = lambda: web.json_response({"ok": True, "name": "x"})
+        self.assertEqual(await self.weiter(k, "beleg", "?trotzdem=1"), 200)
+        self.assertEqual((await self.stand(k))[0], "fertig")
+        # gar nicht erreichbar: sicher nicht angekommen
+        await self.dienst.close()
+        k = neu()
+        await self.senden(JPEG, k, Ziel="beleg")
+        self.assertEqual((await self.stand(k))[0], "gescheitert")
+
+    async def test_ungeeignetes_wird_gespeichert_aber_nicht_uebergeben(self):
+        for inhalt, art, ziel in ((b"%PDF-1.7", "datei", "beleg"), (JPEG, "datei", "notiz"), (b"x" * 20_001, "text", "notiz")):
+            k = neu()
+            self.assertEqual((await self.senden(inhalt, k, art, Ziel=ziel))[0], 200)
+            self.assertEqual((await self.stand(k))[0], "gescheitert")
+        self.assertEqual((await self.senden(b"x", Ziel="bank"))[0], 400)
+        self.assertEqual(self.bekommen, [])
+
+    async def test_neustart_wartendes_ja_begonnenes_nie_von_selbst(self):
+        w, l = neu(), neu()
+        for k in (w, l):
+            await self.senden(JPEG + k.encode(), k)
+        db = self.app[K_DB]
+        db.ausfuehren("UPDATE eingang SET weiter='beleg', weiter_stand='wartet' WHERE id=?", (w,))
+        db.ausfuehren("UPDATE eingang SET weiter='beleg', weiter_stand='laeuft' WHERE id=?", (l,))
+        self.ein.aufraeumen()
+        self.assertEqual((self.ein.weiter_wartend(), (await self.stand(l))[0]), ([w], "unklar"))
+        self.assertEqual(len([z for z in await asyncio.gather(*[asyncio.to_thread(self.ein.weiter_nehmen, w) for _ in range(5)]) if z]), 1)
+
+    async def test_seite_zeigt_auswahl_nur_mit_assistent(self):
+        text = await (await self.c.get("/eingang")).text()
+        for e in ('value="notiz"', 'value="beleg"', 'value="auszug"', 'data-weiter="1"'):
+            self.assertIn(e, text)
+        self.assertLess(text.index("/static/eingang-lager.js"), text.index("/static/eingang.js"))
+        self.assertLess(text.index("/static/eingang.js"), text.index("/static/eingang-seite.js"))      # die Seite braucht die Warteschlange
+        self.app[K_DB].ausfuehren("DELETE FROM dienst")
+        text = await (await self.c.get("/eingang")).text()
+        self.assertNotIn('value="notiz"', text)
+        self.assertIn(">Ablegen</button>", text)
+
+
+class Teilen(MitHomie):
+    async def test_manifest_und_worker_oeffentlich_und_ohne_privates(self):
+        self.c.session.cookie_jar.clear()
+        r = await self.c.get("/static/homie.webmanifest")
+        m = json.loads(await r.text())
+        self.assertEqual((r.status, r.headers["Content-Type"], m["name"], m["share_target"]["action"]), (200, "application/manifest+json", "Homie", "/eingang/teilen"))
+        for bild in m["icons"]:
+            self.assertEqual((await self.c.get(bild["src"])).status, 200)
+        r = await self.c.get("/static/sw.js")
+        self.assertEqual((r.status, r.headers["Service-Worker-Allowed"], r.headers["Cache-Control"]), (200, "/eingang", "no-cache"))
+        self.assertNotIn("Service-Worker-Allowed", (await self.c.get("/static/eingang.js")).headers)
+
+    async def test_direktes_teilen_wird_immer_abgelehnt(self):
+        for angemeldet in (True, False):
+            r = await self.c.post("/eingang/teilen", data={"text": "x" * 200_000}, allow_redirects=False)
+            self.assertEqual(r.status, 503)
+            self.assertIn("Nicht gespeichert", await r.text())
+            self.c.session.cookie_jar.clear()
+        self.assertEqual(self.app[K_DB].alle("SELECT * FROM eingang"), [])
 
 
 class Speicher(unittest.IsolatedAsyncioTestCase):

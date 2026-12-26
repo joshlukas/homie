@@ -23,6 +23,8 @@ services:
       HOMIE_YAMTRACK_SCHREIBEN: ${HOMIE_YAMTRACK_SCHREIBEN:-0}
       HOMIE_YAMTRACK_URL: http://127.0.0.1:${HOMIE_YAMTRACK_PORT:-23751}
       HOMIE_GEDAECHTNIS_URL: ${HOMIE_GEDAECHTNIS_URL:-}   # leer: derselbe Rechner wie der Notiz-Assistent, Port 8097
+      HOMIE_EINGANG_MAX_MB: ${HOMIE_EINGANG_MAX_MB:-500}     # größte Datei im Eingang
+      HOMIE_EINGANG_FREI_GB: ${HOMIE_EINGANG_FREI_GB:-5}     # so viel Platz bleibt immer frei
       HOMIE_PROXY: ${HOMIE_PROXY:-}   # Reverse Proxy davor? Seine Adresse oder sein Netz (siehe .env.example)
       TZ: ${TZ:-Europe/Berlin}
     volumes:

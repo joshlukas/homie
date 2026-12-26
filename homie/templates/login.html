@@ -1,5 +1,7 @@
 {% extends "basis.html" %}
 {% block titel %}Homie – Anmelden{% endblock %}
+{% block kopf %}<script src="/static/eingang-lager.js" defer></script>
+<script src="/static/eingang-tor.js" defer></script>{% endblock %}
 {% block koerper %}tor{% endblock %}
 {% block inhalt %}
 <section class="glas torkarte">
@@ -7,6 +9,7 @@
   <h1>Homie</h1>
   <p class="leiser">Bitte melde dich an.</p>
   {% if fehler %}<p class="meldung" role="alert">{{ fehler }}</p>{% endif %}
+  <p id="torhinweis" class="leiser" role="status" hidden></p>
   <form method="post" action="/login">
     <label for="passwort">Passwort</label>
     <input id="passwort" name="passwort" type="password" autocomplete="current-password" required autofocus>

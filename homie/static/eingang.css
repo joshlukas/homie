@@ -1,0 +1,39 @@
+/* Eingang – ein Feld zum Ablegen, darunter die Liste */
+.eingang main > * { max-width: 788px; margin-left: auto; margin-right: auto; }
+.wurf { padding: 14px; }
+.wurf textarea { display: block; width: 100%; min-height: 116px; padding: 12px 14px; border-radius: 12px; border: 1px dashed rgba(255, 255, 255, 0.26); background: rgba(10, 12, 32, 0.45); color: var(--text); font: 16px/1.5 var(--schrift); resize: vertical; }
+.wurf ::placeholder { color: var(--muted); }
+.wurf .reihe { display: flex; gap: 10px; margin-top: 12px; align-items: center; }
+.wurf .reihe .ab { margin-left: auto; }
+.wurf button { min-height: 44px; }
+.wurf .lage:empty { display: none; }
+.wurf .lage { margin-top: 10px; font-size: 14px; } .wurf .lage.gut { color: var(--good); } .wurf .lage.warn { color: var(--warn); } .wurf .lage.schlecht { color: var(--bad); }
+.wurfliste { list-style: none; margin: 0; padding: 0; }
+.wurfliste li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: center; margin-top: 8px; padding: 4px 14px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); }
+.wurfliste span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .wurfliste small { color: var(--muted); }
+.ziele { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; padding: 0; border: 0; min-width: 0; }
+.ziele[hidden] { display: none; }
+.ziele legend { float: left; width: 100%; margin-bottom: 8px; padding: 0; color: var(--muted); font-size: 13.5px; }
+.ziele label { margin: 0; }
+.ziele input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.ziele span { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--glas-kante); color: var(--text); font-size: 14px; font-weight: 500; cursor: pointer; }
+.ziele input:checked + span { background: rgba(139, 124, 255, 0.28); border-color: #a99fff; }
+.ziele input:focus-visible + span { outline: 2px solid #fff; outline-offset: 2px; }
+.ziele input:disabled + span { color: var(--faint); border-style: dashed; cursor: not-allowed; }
+.wurfhinweis { margin-top: 10px; color: var(--muted); font-size: 13.5px; }
+.warte { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-top: 16px; padding: 12px 14px; border-radius: 14px; background: rgba(255, 196, 107, 0.12); border: 1px solid rgba(255, 196, 107, 0.35); font-size: 14.5px; }
+.warte[hidden], .ablage[hidden], .korb [hidden], .korb[hidden] { display: none; }
+.warte span { min-width: 0; overflow-wrap: anywhere; } .warte button { flex: none; min-height: 40px; }
+.ablage { list-style: none; margin-top: 18px; padding: 2px 14px; }
+.ablage > li { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; padding: 11px 0; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.ablage > li:first-child { border-top: 0; }
+.ablage .art { grid-row: span 2; width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; background: rgba(255, 255, 255, 0.08); }
+.ablage svg { width: 20px; height: 20px; fill: none; stroke: #c9c4ff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ablage b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ablage b[role] { cursor: pointer; } .ablage b[aria-expanded="true"] { white-space: normal; overflow-wrap: anywhere; }
+.ablage small { grid-column: 2 / 4; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.ablage em { font-style: normal; font-size: 13px; color: var(--muted); }
+.ablage .ok em { color: var(--good); } .ablage .wartet em { color: var(--warn); } .ablage .fehler em { color: var(--bad); }
+.ablage i { grid-column: 2 / 4; height: 4px; margin-top: 6px; border-radius: 9px; background: linear-gradient(90deg, var(--accent) var(--anteil), rgba(255, 255, 255, 0.14) var(--anteil)); }
+.ablage .tun { grid-column: 2 / 4; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.ablage .tun :is(button, .knopf) { min-height: 40px; padding: 0 14px; font-size: 13.5px; }
+.korb { margin-top: 14px; text-align: center; }

@@ -81,7 +81,12 @@ CREATE TABLE IF NOT EXISTS eingang (            -- abgelegte Texte, Links und Da
     zustand TEXT NOT NULL,                      -- siehe eingang.py
     fehler TEXT NOT NULL DEFAULT '',
     geloescht INTEGER NOT NULL DEFAULT 0,       -- im Papierkorb seit
-    geprueft INTEGER NOT NULL DEFAULT 0         -- Prüfsumme zuletzt verglichen
+    geprueft INTEGER NOT NULL DEFAULT 0,        -- Prüfsumme zuletzt verglichen
+    zeit INTEGER NOT NULL DEFAULT 0,            -- Entstehung laut Absender (z. B. Aufnahmezeit eines Fotos)
+    weiter TEXT NOT NULL DEFAULT '',            -- '' = nur abgelegt | notiz | beleg: Kopie an den Notiz-Assistenten
+    weiter_stand TEXT NOT NULL DEFAULT '',      -- wartet | laeuft | fertig | gescheitert | unklar
+    weiter_text TEXT NOT NULL DEFAULT '',
+    weiter_zeit INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS eingang_sha ON eingang(sha256);
 CREATE TABLE IF NOT EXISTS ablage (

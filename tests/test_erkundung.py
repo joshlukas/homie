@@ -387,7 +387,8 @@ class Erkunden(unittest.IsolatedAsyncioTestCase):
         self.assertIn(">Heute</span>", vorn)
         self.assertNotIn('href="/m/gesundheit"', vorn)
         self.assertIn('href="/m/gesundheit"', mehr.split("</details>")[0])
-        self.assertNotIn('class="plus"', text)                                          # ohne Notiz-Assistent gibt es nichts aufzunehmen
+        self.assertIn('<a href="/eingang">Ablegen</a>', text)                          # ablegen geht immer …
+        self.assertNotIn('href="/m/aufnahme?start=1"', text)                           # … sprechen nur mit Notiz-Assistent
         # Trainingskalender und Gesehenes sind eigene Ansichten; nur dort dürfen Plakate von https-Adressen kommen
         r2 = await self.c.get("/m/gesundheit/training")
         self.assertIn('data-ansicht="training"', await r2.text())
@@ -480,7 +481,7 @@ class Erkunden(unittest.IsolatedAsyncioTestCase):
         r = await self.c.get("/m/aufnahme")
         text = await r.text()
         self.assertEqual(r.status, 200)
-        for erwartet in ('id="knopf"', 'id="zeit"', 'id="nachsenden"', "Sprachnotiz", "/static/aufnahme.js", "/static/aufnahme.css", "data-csrf=", '<details class="plus">', 'href="/m/aufnahme?start=1"', 'href="/m/gedaechtnis#notiz"'):
+        for erwartet in ('id="knopf"', 'id="zeit"', 'id="nachsenden"', "Sprachnotiz", "/static/aufnahme.js", "/static/aufnahme.css", "data-csrf=", '<details class="plus">', 'href="/m/aufnahme?start=1"', '<a href="/eingang">Ablegen</a>', 'href="/eingang?als=notiz"'):
             self.assertIn(erwartet, text)
         self.assertNotIn(GUT, text)
         # Skripte tragen ihre Fassung in der Adresse und werden nie ungeprüft aus dem Zwischenspeicher genommen
@@ -528,11 +529,11 @@ class Erkunden(unittest.IsolatedAsyncioTestCase):
         await self.c.post(f"/dienst/{d['id']}/verbinden", data={"csrf": self.csrf, "token": GUT}, allow_redirects=False)
         self.assertIn("gedaechtnis", self.aktiv())
         text = await (await self.c.get("/m/gedaechtnis")).text()
-        for erwartet in ('href="/m/gedaechtnis" aria-current="page"', "Kennt 7 Notizen · Profil · 5 Dokumente", "zuletzt eingelesen am 4.3. um 07:30 Uhr", 'id="frage"', 'id="notiz"', "/static/gedaechtnis.js"):
+        for erwartet in ('href="/m/gedaechtnis" aria-current="page"', "Kennt 7 Notizen · Profil · 5 Dokumente", "zuletzt eingelesen am 4.3. um 07:30 Uhr", 'id="frage"', 'href="/eingang?als=notiz"', "/static/gedaechtnis.js"):
             self.assertIn(erwartet, text)
         self.assertNotIn(GUT, text)
         skript = await (await self.c.get("/static/gedaechtnis.js")).text()
-        for erwartet in ("/m/gedaechtnis/frage", "/m/gedaechtnis/notiz", "X-Homie-CSRF", "verlassen dabei dein Heimnetz", "sessionStorage"):
+        for erwartet in ("/m/gedaechtnis/frage", "/eingang?als=notiz", "X-Homie-CSRF", "verlassen dabei dein Heimnetz", "sessionStorage"):
             self.assertIn(erwartet, skript)
         self.assertNotIn("innerHTML", skript)
         # Frage: nur mit Sicherheitsmarke; ohne ausdrücklichen Wunsch bleibt es bei „auto“
@@ -746,7 +747,7 @@ class Erkunden(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Format", (await r.json())["fehler"])
         self.assertEqual((await self.c.post("/m/finanzen/import", data=b"x" * 5_000_001, headers=kopf)).status, 413)
         self.assertEqual((await self.c.post("/m/finanzen/import", data=b"Buchung;" + b"x" * 200)).status, 403)       # ohne Sicherheitsmarke
-        for seite, erwartet in (("/m/aufnahme", ('data-waehlen="foto"', 'data-waehlen="datei"', "/static/hochladen.js")), ("/m/finanzen", ('data-waehlen="datei"', "Kontoauszug hochladen"))):
+        for seite, erwartet in (("/eingang", ('value="notiz"', 'value="beleg"', 'value="auszug"')), ("/m/finanzen", ('data-waehlen="datei"', "Kontoauszug hochladen", "/static/hochladen.js"))):
             text = await (await self.c.get(seite)).text()
             for e in erwartet:
                 self.assertIn(e, text)

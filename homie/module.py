@@ -26,7 +26,7 @@ class Modul:
     titel: str
     beschreibung: str
     braucht: tuple[Bedarf, ...] = ()
-    kern: bool = False             # Kern-Module sind immer da (Blueprint, Onboarding)
+    kern: bool = False             # Kern-Module sind immer da (Eingang, Blueprint, Onboarding)
     farbe: str = "#8b7cff"
     menue: bool = True             # False: kein eigener Menüpunkt – die Seite gehört zu einem anderen (siehe ziel)
     ziel: str = ""                 # abweichende Adresse der Seite
@@ -62,7 +62,7 @@ MODULE: tuple[Modul, ...] = (
         (Bedarf("assistent", "ein Notiz-Assistent (eigener Dienst, der Sprachnotizen verschriftlicht)", ("token",)),), farbe="#2fd4c4", platz="plus",
     ),
     Modul(
-        "gedaechtnis", "Gedächtnis", "Fragen an die eigenen Notizen, Dokumente und das Profil stellen; Notizen tippen.",
+        "gedaechtnis", "Gedächtnis", "Fragen an die eigenen Notizen, Dokumente und das Profil stellen.",
         (Bedarf("assistent", "ein Notiz-Assistent (eigener Dienst, mit Gedächtnis)", ("token",)),), farbe="#7aa2ff",
     ),
     Modul(
@@ -87,6 +87,7 @@ MODULE: tuple[Modul, ...] = (
         (Bedarf("assistent", "ein Notiz-Assistent (eigener Dienst)", ("token",)),), farbe="#a36bff",
         menue=False, ziel="/blueprint/assistent",
     ),
+    Modul("eingang", "Eingang", "Texte, Links und Dateien ablegen; die Originale bleiben unverändert erhalten.", kern=True),
     Modul("blueprint", "Blueprint", "Dein Heimnetz an einem Ort: eigener Plan, Zustand der Dienste, Netzplan und Assistent.", kern=True),
     Modul("onboarding", "Onboarding", "Dienste finden, verbinden und Module freischalten.", kern=True),
 )

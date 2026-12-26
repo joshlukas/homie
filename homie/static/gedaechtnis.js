@@ -1,6 +1,7 @@
 "use strict";
-// Gedächtnis – stellt Fragen an das eigene Gedächtnis und gibt getippte Notizen ab.
+// Gedächtnis – stellt Fragen an das eigene Gedächtnis. Notizen tippt man im Eingang.
 // Die Fragen dieser Sitzung bleiben nur in diesem Browser-Tab stehen (sessionStorage); Homie speichert nichts.
+if (location.hash === "#notiz") location.replace("/eingang?als=notiz");      // alte Lesezeichen
 const $ = (id) => document.getElementById(id);
 const csrf = $("frageform").dataset.csrf;
 const MERK = "homie-gedaechtnis";
@@ -104,25 +105,6 @@ $("frageform").addEventListener("submit", (e) => {
   fragen(frage, false, null);
 });
 $("leeren").addEventListener("click", () => { verlauf = verlauf.filter((e) => e.laeuft); merken(); zeigen(); });
-
-$("notizform").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const text = $("notiz").value.trim(), lage = $("notizlage"), knopf = $("notizsenden");
-  if (text.length < 3) { lage.textContent = "Bitte erst etwas schreiben."; lage.className = "lage warn"; return; }
-  // Der Assistent nimmt höchstens 20.000 Bytes an; das Feld zählt Zeichen (ein Umlaut sind zwei Bytes).
-  if (new TextEncoder().encode(text).length > 20000) {
-    lage.textContent = "Die Notiz ist zu lang (höchstens etwa 20.000 Zeichen; Umlaute zählen doppelt). Bitte kürzen oder teilen.";
-    lage.className = "lage warn"; return;
-  }
-  knopf.disabled = true; lage.textContent = "Sende …"; lage.className = "lage";
-  try {
-    await senden("/m/gedaechtnis/notiz", text, "text/plain; charset=utf-8");
-    $("notiz").value = "";
-    lage.textContent = "Gespeichert. Die Notiz wird in etwa zwei Minuten ausgewertet und steht dann unter „Notizen“; im Gedächtnis ist sie bis zu zehn Minuten später.";
-    lage.className = "lage gut";
-  } catch (f) { lage.textContent = "Nicht gespeichert: " + f.message; lage.className = "lage schlecht"; }
-  knopf.disabled = false;
-});
 
 verlauf = verlauf.filter((e) => !e.laeuft);
 zeigen();

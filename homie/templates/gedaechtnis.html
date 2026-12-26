@@ -24,13 +24,5 @@
 <div id="antworten" aria-live="polite"></div>
 <p id="leeren-zeile" hidden><button id="leeren" type="button" class="text">Verlauf auf diesem Gerät leeren</button></p>
 
-<h2 class="gruppe"><span>Notiz tippen</span></h2>
-<form id="notizform" class="glas fragefeld">
-  <label for="notiz">Statt zu sprechen</label>
-  <textarea id="notiz" rows="4" maxlength="20000" placeholder="z. B. Heute beim Bäcker ein Brot für 4,20 Euro gekauft."></textarea>
-  <div class="reihe unten">
-    <p id="notizlage" class="lage" role="status">Wird ausgewertet wie eine Sprachnotiz.</p>
-    <button id="notizsenden" type="submit">Notiz speichern</button>
-  </div>
-</form>
+<p class="leiser"><a href="/eingang?als=notiz">Notiz schreiben</a></p>
 {% endblock %}

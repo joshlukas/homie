@@ -30,8 +30,9 @@
 {% endif %}
 <div class="hochladen">
   <button type="button" data-waehlen="datei">Kontoauszug hochladen</button>
-  <input type="file" multiple hidden data-hochladen data-meldung="hochladestand" data-csrf="{{ csrf }}" data-neuladen="1">
+  <input type="file" multiple hidden data-hochladen data-meldung="hochladestand" data-csrf="{{ csrf }}">
 </div>
+<script src="/static/hochladen.js" defer></script>
 <p id="hochladestand" class="meldung" data-klasse="meldung" role="status" hidden></p>
 </section>
 <section class="klappliste">

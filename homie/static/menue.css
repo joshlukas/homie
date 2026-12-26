@@ -35,10 +35,10 @@ nav.menue .menueblatt :is(a, button):hover { background: rgba(255, 255, 255, 0.0
 nav.menue .menueblatt a[aria-current="page"] { color: #b9b0ff; }
 nav.menue .abmelden { margin: 5px 0 0; padding: 5px 0 0; border-top: 1px solid rgba(255, 255, 255, 0.12); }
 nav.menue .abmelden button { color: #a9aed0; }
-nav.menue .plusmeldung { position: absolute; top: calc(100% + 10px); right: 16px; left: auto; margin: 0; max-width: min(360px, calc(100vw - 32px)); padding: 11px 15px; border-radius: 13px;
+nav.menue .eingangmeldung { position: absolute; top: calc(100% + 10px); right: 16px; left: auto; margin: 0; max-width: min(360px, calc(100vw - 32px)); padding: 11px 15px; border-radius: 13px;
   background: #1c2044; border: 1px solid rgba(255, 255, 255, 0.16); color: #f6f7fd; font-weight: 500; }
-nav.menue .plusmeldung[hidden] { display: none; }
-nav.menue .plusmeldung.gut { border-color: #3ddc97; } nav.menue .plusmeldung.schlecht { border-color: #ff6b8b; }
+nav.menue .eingangmeldung[hidden], nav.menue:has(details[open]) .eingangmeldung { display: none; }
+nav.menue .eingangmeldung.gut { border-color: #3ddc97; } nav.menue .eingangmeldung.schlecht { border-color: #ff6b8b; }
 
 /* Unterseiten innerhalb eines Menüpunkts (Blueprint, Gedächtnis, Gesundheit) */
 .unterband { display: inline-flex; gap: 2px; padding: 4px; margin: 0 0 16px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.13); max-width: 100%; overflow-x: auto; scrollbar-width: none; }
@@ -64,5 +64,10 @@ nav.menue .plusmeldung.gut { border-color: #3ddc97; } nav.menue .plusmeldung.sch
   nav.menue .plus > summary span { display: none; }
   nav.menue .menueblatt { top: auto; bottom: calc(100% + 8px); right: 10px; left: 10px; }
   nav.menue .menueblatt :is(a, button) { padding: 14px 16px; font-size: 16px; }
-  nav.menue .plusmeldung { top: auto; bottom: calc(100% + 10px); left: 12px; right: 12px; max-width: none; }
+  nav.menue .eingangmeldung { top: auto; bottom: calc(100% + 10px); left: 12px; right: 12px; max-width: none; }
 }
+
+/* Dateien auf eine Seite ziehen: Fläche zum Loslassen (static/eingang.js) */
+.eingangflaeche { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: rgba(14, 16, 38, 0.82); pointer-events: none; color: #f6f7fd; }
+.eingangflaeche div { width: min(620px, 80vw); padding: 70px 20px; text-align: center; border: 2px dashed #a99fff; border-radius: 26px; background: #1f1f4d; }
+.eingangflaeche b { display: block; font-size: 28px; font-weight: 700; } .eingangflaeche span { color: #b3b8dd; }

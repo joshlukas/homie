@@ -14,7 +14,7 @@
 |---|---|
 | **Heute** – eine Bildschirmseite: was bis Monatsende noch frei ist (und wie viel pro Tag), die nächsten drei Termine, eine Entscheidung nach der anderen und der Stand beim Training. Dazu eine Zeile zum Server: Sie meldet nur Störungen (Dienst antwortet nicht, Maschine aus, Container abgestürzt, Speicher voll oder fehlerhaft, Sicherung fehlgeschlagen). Warnungen erscheinen nur, wenn etwas Aufmerksamkeit braucht. | ![Heute](docs/bilder/mein-tag.webp) |
 | **Trainingskalender** – jede Woche zählt von Montag bis Sonntag gegen dein Ziel; dazu Monate und Jahre im Vergleich. | ![Trainingskalender](docs/bilder/mein-tag-koerper.webp) |
-| **Neu** – der Plus-Knopf auf jeder Seite: sprechen, Notiz tippen, Foto aufnehmen, Datei oder Kontoauszug wählen, das Gedächtnis fragen. Eine Aufnahme, die nicht gleich ankommt, bleibt im Gerät und wird nachgesendet. | ![Aufnahme](docs/bilder/aufnahme.webp) |
+| **Neu** – der Plus-Knopf auf jeder Seite: etwas im Eingang ablegen, sprechen, das Gedächtnis fragen. In den **Eingang** kommen Texte, Links, Fotos und beliebige Dateien – getippt, eingefügt, auf die Seite gezogen oder am Android-Handy über „Teilen“ (dafür Homie über https öffnen und installieren). Das Original bleibt unverändert; auf Wunsch wertet der Notiz-Assistent eine Kopie als Notiz oder Beleg aus. Ohne Heimnetz wartet alles auf dem Gerät, bis Homie wieder offen ist. Eine Aufnahme, die nicht gleich ankommt, bleibt im Gerät und wird nachgesendet. | ![Aufnahme](docs/bilder/aufnahme.webp) |
 | **Gedächtnis** – eine Frage stellen, die Antwort kommt aus deinen Notizen, Dokumenten und dem Profil, mit Fundstellen. Beantwortet wird im Heimnetz; an eine KI außerhalb geht eine Frage nur, wenn du den Knopf dafür drückst. Unter *Notizen* steht alles Eingesprochene nach Tagen. | ![Notizen](docs/bilder/gedaechtnis.webp) |
 | **Dokumente** – dein Paperless-ngx-Archiv als Stream: ein Dokument je Bildschirm, mit Zeitachse, Suche im Volltext, Filtern und Leser für das ganze PDF. | ![Dokumente als Stream](docs/bilder/dokumente.webp) |
 | … oder als **Raster** nach Monaten. | ![Dokumente als Raster](docs/bilder/dokumente-raster.webp) |
@@ -90,7 +90,7 @@ Homie ist für das Heimnetz gedacht. **Bitte nicht ins Internet freigeben.**
 - Einen Linux-Rechner mit Docker (Mini-PC, VM, NAS). Mehr braucht Homie selbst nicht.
 - Module erscheinen nur für Dienste, die du schon betreibst: **Home Assistant** (Heute, Gesundheit), **Paperless-ngx** (Dokumente), **Proxmox** (Netzplan mit VMs).
 - *Aufnahme*, *Geld* und die eingesprochenen *Notizen* setzen einen eigenen Dienst voraus, den **Notiz-Assistenten**: Er verschriftlicht Sprachnotizen mit lokaler KI, liest Fotos, wertet Kontoauszüge aus und trägt in andere Dienste ein. **Dieser Dienst gehört nicht zu diesem Repository.** Homie spricht mit ihm über eine kleine Schnittstelle (`/api/eintraege`, `/api/finanzen`, `/api/aufnahme` …); wer sie nachbaut, kann die Module nutzen. *Gedächtnis* braucht zusätzlich dessen Gedächtnis-Dienst (`/api/frage`, `/api/stand`; Homie sucht ihn auf demselben Rechner unter Port 8097, anders mit `HOMIE_GEDAECHTNIS_URL`). Wie die Antworten aussehen, zeigt [scripts/demo.py](scripts/demo.py).
-- Alle Module lesen nur und speichern keine Inhalte. Ausnahmen, jeweils nur auf deinen Klick: Eine Aufnahme, ein Foto, eine getippte Notiz oder ein Kontoauszug wird an den Notiz-Assistenten abgegeben, eine Frage ans Gedächtnis gestellt, und wenn du einen seiner Vorschläge annimmst oder ablehnst, gibt Homie diese Entscheidung weiter. Der Aufnahmeknopf braucht eine https-Adresse, weil Browser das Mikrofon sonst nicht freigeben.
+- Alle Module lesen nur und speichern keine Inhalte. Ausnahmen, jeweils nur auf deinen Klick: Der Eingang bewahrt auf, was du ablegst (unverschlüsselt, also nichts für Passwörter). Eine Aufnahme, eine Kopie aus dem Eingang oder ein Kontoauszug wird an den Notiz-Assistenten abgegeben, eine Frage ans Gedächtnis gestellt, und wenn du einen seiner Vorschläge annimmst oder ablehnst, gibt Homie diese Entscheidung weiter. Der Aufnahmeknopf braucht eine https-Adresse, weil Browser das Mikrofon sonst nicht freigeben.
 
 ## Erst ansehen, dann installieren
 
@@ -136,7 +136,8 @@ Lege das Passwort gleich nach dem Start an: Bis dahin könnte es jeder in deinem
 | Ort | Inhalt |
 |---|---|
 | Dieses Repository | Nur Programm und Beispielkonfiguration. Nichts Persönliches. |
-| Volume `homie-daten` (im Container `/data`) | Alles Private: dein Konto (Passwort nur als scrypt-Prüfwert), Sitzungen, gefundene Dienste, eingetragene Schlüssel (AES-256-GCM-verschlüsselt) und der Hauptschlüssel dazu. |
+| Volume `homie-daten` (im Container `/data`) | Alles Private: dein Konto (Passwort nur als scrypt-Prüfwert), Sitzungen, gefundene Dienste, eingetragene Schlüssel (AES-256-GCM-verschlüsselt) und der Hauptschlüssel dazu. Im Ordner `eingang` die abgelegten Originale, unverschlüsselt. Größte Datei `HOMIE_EINGANG_MAX_MB` (500), frei bleiben `HOMIE_EINGANG_FREI_GB` (5). |
+| Dein Gerät | Was du abgelegt hast, bis Homie es als gespeichert bestätigt. |
 
 Eine Sicherung von Homie ist eine Sicherung dieses Volumes. Wer das Volume samt Hauptschlüssel-Datei kopiert, kann die Schlüssel lesen – wer das trennen will, setzt `HOMIE_MASTER_KEY` (siehe `.env.example`).
 

@@ -4,7 +4,11 @@ Ein Element gilt erst als gespeichert, wenn Datei und Eintrag auf der Platte sin
 noch einmal gelesen wurde. Reihenfolge: .part schreiben → Eintrag „uebertragung“ → an den Platz legen → „gespeichert“.
 Bricht das irgendwo ab, räumt der nächste Start auf (aufraeumen), ohne Fertiges zu verlieren.
 
-Zustände: uebertragung | gespeichert | fehler | loeschen | endgueltig. Im Papierkorb liegt, was „geloescht“ > 0 hat."""
+Zustände: uebertragung | gespeichert | fehler | loeschen | endgueltig. Im Papierkorb liegt, was „geloescht“ > 0 hat.
+
+Weitergabe: Auf Wunsch bekommt der Notiz-Assistent eine Kopie (als Notiz oder Beleg), nie bevor das Original gespeichert ist.
+Er kann daraus Buchungen machen. Darum wird nur von selbst übergeben, was sicher noch nie unterwegs war („wartet“); ist
+unklar, ob eine Übergabe ankam, entscheidet der Mensch."""
 from __future__ import annotations
 
 import asyncio
@@ -26,6 +30,7 @@ SHA = re.compile(r"[0-9a-f]{64}")
 MIME = re.compile(r"[a-z0-9][a-z0-9.+-]{0,60}/[a-z0-9][a-z0-9.+-]{0,100}")
 ARTEN = ("text", "link", "datei")
 QUELLEN = ("teilen", "ziehen", "einfuegen", "auswahl")
+ZIELE = ("notiz", "beleg")
 KLEIN = 1024 * 1024                  # Text bis zu dieser Größe darf auch noch auf eine fast volle Platte
 GLEICHZEITIG = 3
 STILLSTAND = 60                      # Sekunden ohne neue Daten, dann wird abgebrochen
@@ -100,9 +105,9 @@ class Eingang:
         return pfad, os.open(pfad, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
 
     async def annehmen(self, inhalt, kennung: str, art: str, quelle: str = "", name: str = "", mime: str = "",
-                       groesse: int | None = None, sha256: str = "") -> dict:
+                       groesse: int | None = None, sha256: str = "", ziel: str = "", zeit: int = 0) -> dict:
         """inhalt: Datenstrom mit readany() (aiohttp). Liefert die Antwort für den Absender oder wirft EingangFehler."""
-        if not UUID4.fullmatch(kennung) or art not in ARTEN or (sha256 and not SHA.fullmatch(sha256)) or (groesse is not None and groesse < 0):
+        if not UUID4.fullmatch(kennung) or art not in ARTEN or ziel not in ("", *ZIELE) or (sha256 and not SHA.fullmatch(sha256)) or (groesse is not None and groesse < 0):
             raise EingangFehler(400, "Ungültige Anfrage.")
         if (groesse or 0) > self.max_datei:
             raise EingangFehler(413, f"Homie nimmt höchstens {self.max_datei // 1024 ** 2} MB je Datei an.")
@@ -133,7 +138,8 @@ class Eingang:
             if (groesse is not None and zahl != groesse) or (sha256 and h.hexdigest() != sha256):
                 raise EingangFehler(422, "Der Inhalt kam nicht vollständig oder verändert an.")
             zeile = {"id": kennung, "art": art, "dateiname": sauberer_name(name), "mime": mime.lower() if MIME.fullmatch(mime.lower()) else "",
-                     "groesse": zahl, "sha256": h.hexdigest(), "quelle": quelle if quelle in QUELLEN else ""}
+                     "groesse": zahl, "sha256": h.hexdigest(), "quelle": quelle if quelle in QUELLEN else "",
+                     "weiter": ziel, "zeit": zeit if 946_684_800 < zeit <= time.time() else 0}
             return await asyncio.to_thread(self._ablegen, part, fd, zeile)
         except OSError as e:
             if e.errno in (28, 122):             # Platte oder Kontingent voll
@@ -186,9 +192,10 @@ class Eingang:
                 self._beschreiben(part, z)
                 pfad = time.strftime("%Y/%m/", time.gmtime()) + z["id"]
                 self.db.ausfuehren(
-                    "INSERT INTO eingang (id, art, titel, vorschau, dateiname, mime, groesse, sha256, quelle, pfad, angelegt, zustand) "
-                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,'uebertragung')",
-                    (z["id"], z["art"], z["titel"], z["vorschau"], z["dateiname"], z["mime"], z["groesse"], z["sha256"], z["quelle"], pfad, int(time.time())))
+                    "INSERT INTO eingang (id, art, titel, vorschau, dateiname, mime, groesse, sha256, quelle, pfad, angelegt, zeit, weiter, weiter_stand, zustand) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'uebertragung')",
+                    (z["id"], z["art"], z["titel"], z["vorschau"], z["dateiname"], z["mime"], z["groesse"], z["sha256"], z["quelle"], pfad, int(time.time()),
+                     z["zeit"], z["weiter"], "wartet" if z["weiter"] else ""))
             ziel = self.wurzel / pfad
             try:
                 ziel.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -215,7 +222,7 @@ class Eingang:
             "SELECT e.rowid AS nr, e.*, (SELECT MIN(d.angelegt) FROM eingang d WHERE d.sha256=e.sha256 AND d.rowid<e.rowid AND d.zustand='gespeichert') AS schon_am "
             f"FROM eingang e WHERE e.zustand IN ('gespeichert','fehler') AND e.geloescht {'>' if papierkorb else '='} 0 AND (?=0 OR e.rowid<?) "
             "ORDER BY e.rowid DESC LIMIT ?", (vor, vor, anzahl + 1))
-        felder = ("nr", "id", "art", "titel", "vorschau", "mime", "groesse", "quelle", "angelegt", "zustand", "fehler", "geloescht", "schon_am")
+        felder = ("nr", "id", "art", "titel", "vorschau", "mime", "groesse", "quelle", "angelegt", "zustand", "fehler", "geloescht", "schon_am", "weiter", "weiter_stand", "weiter_text")
         return {"eintraege": [{f: z[f] for f in felder} for z in zeilen[:anzahl]], "weitere": len(zeilen) > anzahl,
                 "papierkorb": self.db.eine("SELECT COUNT(*) AS n FROM eingang WHERE zustand IN ('gespeichert','fehler') AND geloescht>0")["n"],
                 "grenzen": {"datei": self.max_datei}}
@@ -226,6 +233,70 @@ class Eingang:
         if z is None or not (self.wurzel / z["pfad"]).is_file():
             return None
         return self.wurzel / z["pfad"], z["dateiname"] or (f"{sauberer_name(z['titel'])[:60] or 'Text'}.txt" if z["art"] != "datei" else "Datei")
+
+    # ---------- Weitergeben ----------
+    def weiter_anfordern(self, kennung: str, ziel: str, trotzdem: bool = False) -> None:
+        """Auf Wunsch des Nutzers übergeben. War schon eine Übergabe unterwegs und ihr Ausgang unklar, nur mit trotzdem."""
+        if ziel not in ZIELE:
+            raise EingangFehler(400, "Ungültige Anfrage.")
+        with self._sperre:
+            z = self.db.eine("SELECT * FROM eingang WHERE id=? AND zustand='gespeichert' AND geloescht=0", (kennung,))
+            if z is None:
+                raise EingangFehler(404, "Das gibt es hier nicht mehr.")
+            if z["weiter_stand"] in ("wartet", "laeuft"):
+                raise EingangFehler(409, "Die Übergabe läuft gerade.")
+            if z["weiter_stand"] == "fertig":
+                raise EingangFehler(409, "Das hat der Assistent schon bekommen.")
+            if z["weiter_stand"] == "unklar" and not trotzdem:
+                raise EingangFehler(409, "Es ist unklar, ob der Assistent das schon bekommen hat.")
+            self.db.ausfuehren("UPDATE eingang SET weiter=?, weiter_stand='wartet', weiter_text='' WHERE id=?", (ziel, kennung))
+
+    def weiter_nehmen(self, kennung: str) -> dict | None:
+        """Nimmt einen wartenden Auftrag – genau einmal, auch wenn mehrere zugleich fragen."""
+        with self._sperre:
+            if self.db.ausfuehren("UPDATE eingang SET weiter_stand='laeuft' WHERE id=? AND weiter_stand='wartet' AND zustand='gespeichert'", (kennung,)).rowcount != 1:
+                return None
+            z = self.db.eine("SELECT * FROM eingang WHERE id=?", (kennung,))
+            # Der Assistent benennt nach der Sekunde: Zwei Belege mit derselben Zeit überschrieben sich dort gegenseitig.
+            t = z["weiter_zeit"] or z["zeit"] or z["angelegt"]
+            while self.db.eine("SELECT 1 FROM eingang WHERE weiter_zeit=? AND id!=?", (t, kennung)):
+                t += 1
+            self.db.ausfuehren("UPDATE eingang SET weiter_zeit=? WHERE id=?", (t, kennung))
+            return {**dict(z), "weiter_zeit": t}
+
+    def weiter_inhalt(self, z: dict, hoechstens: int, notiz_hoechstens: int) -> tuple[bytes, str]:
+        """Inhalt und Art für den Assistenten. Wirft EingangFehler, wenn sich das Element dafür nicht eignet."""
+        if z["weiter"] == "notiz" and (z["art"] == "datei" or z["groesse"] > notiz_hoechstens):
+            raise EingangFehler(422, "Eine Notiz muss Text sein und darf höchstens etwa 20.000 Zeichen haben.")
+        if z["groesse"] > hoechstens:
+            raise EingangFehler(422, "Für den Assistenten ist die Datei zu groß.")
+        try:
+            inhalt = (self.wurzel / z["pfad"]).read_bytes()
+        except OSError:
+            raise EingangFehler(422, FEHLT) from None
+        if hashlib.sha256(inhalt).hexdigest() != z["sha256"]:
+            raise EingangFehler(422, VERAENDERT)
+        if z["weiter"] == "notiz":
+            try:
+                text = inhalt.decode("utf-8").strip()
+            except UnicodeDecodeError:
+                text = ""
+            if len(text.encode()) < 3:
+                raise EingangFehler(422, "Die Notiz ist leer.")
+            return text.encode(), "text/plain; charset=utf-8"
+        for anfang, art in ((b"\xff\xd8\xff", "image/jpeg"), (b"\x89PNG\r\n\x1a\n", "image/png")):
+            if inhalt.startswith(anfang):
+                return inhalt, art
+        if inhalt[:4] == b"RIFF" and inhalt[8:12] == b"WEBP":
+            return inhalt, "image/webp"
+        raise EingangFehler(422, "Der Assistent liest nur Fotos (JPEG, PNG oder WebP).")
+
+    def weiter_ende(self, kennung: str, stand: str, text: str = "") -> None:
+        with self._sperre:
+            self.db.ausfuehren("UPDATE eingang SET weiter_stand=?, weiter_text=? WHERE id=? AND weiter_stand='laeuft'", (stand, text[:300], kennung))
+
+    def weiter_wartend(self) -> list[str]:
+        return [z["id"] for z in self.db.alle("SELECT id FROM eingang WHERE weiter_stand='wartet' AND zustand='gespeichert' ORDER BY rowid")]
 
     # ---------- Löschen ----------
     def papierkorb(self, kennung: str, hinein: bool) -> bool:
@@ -246,7 +317,7 @@ class Eingang:
         ziel.unlink(missing_ok=True)
         if ziel.parent.is_dir():
             _ordner_sichern(ziel.parent)
-        self.db.ausfuehren("UPDATE eingang SET zustand='endgueltig', art='', titel='', vorschau='', dateiname='', mime='', groesse=0, quelle='', pfad='', fehler='' WHERE id=?", (z["id"],))
+        self.db.ausfuehren("UPDATE eingang SET zustand='endgueltig', art='', titel='', vorschau='', dateiname='', mime='', groesse=0, quelle='', pfad='', fehler='', zeit=0, weiter='', weiter_stand='', weiter_text='', weiter_zeit=0 WHERE id=?", (z["id"],))
 
     # ---------- Aufräumen und Nachprüfen ----------
     def aufraeumen(self) -> None:
@@ -268,6 +339,7 @@ class Eingang:
                     self._stand(z["id"], FEHLT)
                 elif da and z["fehler"] == FEHLT:
                     self._stand(z["id"], "" if _stimmt(ziel, z["sha256"]) else VERAENDERT)
+            self.db.ausfuehren("UPDATE eingang SET weiter_stand='unklar', weiter_text='Homie wurde während der Übergabe beendet.' WHERE weiter_stand='laeuft'")
             for datei in self.wurzel.glob("[0-9][0-9][0-9][0-9]/[0-9][0-9]/*"):
                 if datei.is_symlink() or not datei.is_file() or not UUID4.fullmatch(datei.name) or self.db.eine("SELECT 1 FROM eingang WHERE id=?", (datei.name,)):
                     continue

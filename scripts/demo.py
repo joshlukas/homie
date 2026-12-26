@@ -18,6 +18,7 @@ import sqlite3
 import sys
 import tempfile
 import time
+import uuid
 
 from aiohttp import web
 
@@ -394,6 +395,23 @@ def _yamtrack(pfad: pathlib.Path):
     con.close()
 
 
+class _Strom:
+    def __init__(self, inhalt: bytes):
+        self.teile = [inhalt, b""]
+
+    async def readany(self) -> bytes:
+        return self.teile.pop(0)
+
+
+EINGANG = [  # vor wie vielen Sekunden, Art, Name, Dateiart, weitergegeben als, Inhalt
+    (4 * 86400, "datei", "leiterplatte-v2.zip", "application/zip", "", Z.randbytes(380_000)),
+    (86400 + 9000, "text", "", "", "notiz", "Idee: Regal im Flur mit Sitzbank".encode()),
+    (86400 + 3000, "datei", "Quittung-Fahrradladen.jpg", "image/jpeg", "beleg", b"\xff\xd8\xff" + Z.randbytes(240_000)),
+    (9000, "datei", "Bedienungsanleitung-Kaffeemühle.pdf", "application/pdf", "", b"%PDF-1.7 " + Z.randbytes(420_000)),
+    (2400, "link", "Hochbeet selbst bauen: Anleitung", "", "", b"https://beispiel.example/hochbeet"),
+]
+
+
 async def main():
     daten = pathlib.Path(tempfile.mkdtemp(prefix="homie-demo-"))
     (daten / "seiten").mkdir()
@@ -419,6 +437,11 @@ async def main():
     r = web.AppRunner(app, access_log=None)
     await r.setup()
     await web.TCPSite(r, "127.0.0.1", PORT).start()
+    for alter, art, name, mime, ziel, inhalt in EINGANG:
+        kennung = str(uuid.uuid4())
+        await app[server.K_EINGANG].annehmen(_Strom(inhalt), kennung, art, "auswahl", name, mime)
+        # die Demo zeigt den fertigen Zustand; übergeben wird hier nichts
+        db.ausfuehren("UPDATE eingang SET angelegt=?, weiter=?, weiter_stand=? WHERE id=?", (int(time.time()) - alter, ziel, "fertig" if ziel else "", kennung))
     print(f"Homie-Demo läuft: http://127.0.0.1:{PORT}   Passwort: {KENNWORT}   (Strg+C beendet; Datenordner {daten})", flush=True)
     await asyncio.Event().wait()
 
