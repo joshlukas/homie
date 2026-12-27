@@ -30,6 +30,8 @@ MAX_AUFTRAG = 20_000
 # Läuft im Yamtrack-Container. Der Auftrag kommt als JSON in der Umgebungsvariablen YT_AUFTRAG.
 IM_CONTAINER = r'''
 import difflib, json, os, re
+from decimal import Decimal
+import events.tasks  # Yamtrack ruft es bei jedem neuen Titel auf, lädt es in der Kommandozeile aber nicht selbst
 from django.contrib.auth import get_user_model
 from app import models
 from app.models import MediaTypes, Sources, Status
@@ -80,6 +82,16 @@ def stand_tv(media_id):
         naechste = []
     return {"zuletzt": list(letzte) if letzte else None, "naechste": naechste}
 
+def film_details(media_id):
+    """Erscheinungstag, Laufzeit und Kurzinhalt: daran lässt sich der Film von Bonusmaterial unterscheiden."""
+    try:
+        m = tmdb.movie(str(media_id))
+        d = m.get("details") or {}
+        return {"erschienen": str(d.get("release_date") or ""), "laufzeit": str(d.get("runtime") or ""),
+                "inhalt": str(m.get("synopsis") or "")[:200]}
+    except Exception as e:
+        return {}
+
 def kandidaten():
     titel = A["titel"]
     out, schon = [], set()
@@ -104,7 +116,17 @@ def kandidaten():
     for k in out:
         if k["art"] == "serie" and (k["in_yamtrack"] or k["aehnlichkeit"] >= 0.9):
             k.update(stand_tv(k["media_id"]))
+        if k["art"] == "film" and (k["in_yamtrack"] or k["aehnlichkeit"] >= 0.9):
+            k.update(film_details(k["media_id"]))
     return {"kandidaten": out}
+
+def bewerten(film):
+    """Trägt die genannte Bewertung ein, überschreibt aber keine vorhandene. Rückgabe: was jetzt eingetragen wurde."""
+    if A.get("bewertung") is None or film.score is not None:
+        return None
+    film.score = Decimal(str(A["bewertung"]))
+    film.save()
+    return A["bewertung"]
 
 def verbuchen():
     p = JellyfinWebhookProcessor()
@@ -113,12 +135,14 @@ def verbuchen():
     if A["art"] == "film":
         vorher = models.Movie.objects.filter(user=user, item__media_id=mid, item__source=Sources.TMDB.value).order_by("-created_at").first()
         if vorher and vorher.status == Status.COMPLETED.value and not A.get("nochmal"):
-            return {"ok": True, "verbucht": [], "titel": vorher.item.title, "hinweis": "war schon als gesehen eingetragen"}
+            return {"ok": True, "verbucht": [], "titel": vorher.item.title, "hinweis": "war schon als gesehen eingetragen",
+                    "bewertung": bewerten(vorher)}
         p._handle_movie(mid, gespielt, user)
         m = models.Movie.objects.filter(user=user, item__media_id=mid, item__source=Sources.TMDB.value).order_by("-created_at").first()
         if gesehen_am():
             models.Movie.objects.filter(pk=m.pk).update(end_date=gesehen_am())
-        return {"ok": True, "verbucht": ["Film"], "titel": m.item.title, "datum": A.get("datum") or ""}
+            m.refresh_from_db()
+        return {"ok": True, "verbucht": ["Film"], "titel": m.item.title, "datum": A.get("datum") or "", "bewertung": bewerten(m)}
     neu, schon = [], []
     for s, e in A["folgen"][:12]:
         da = models.Episode.objects.filter(related_season__user=user, item__media_id=mid, item__source=Sources.TMDB.value,
@@ -167,6 +191,11 @@ def pruefen(a) -> tuple[dict | None, str]:
                 if not dt.date(2000, 1, 1) <= tag <= heute or str(a["datum"]) != tag.isoformat():
                     return None, "Datum außerhalb des Möglichen"
                 sauber["datum"] = tag.isoformat()
+            if a.get("bewertung") is not None:      # freiwillig, nur für Filme: 0 bis 10 mit einer Nachkommastelle
+                note = a["bewertung"]
+                if a["art"] != "film" or isinstance(note, bool) or not isinstance(note, (int, float)) or not 0 <= note <= 10:
+                    return None, "Bewertung außerhalb des Möglichen"
+                sauber["bewertung"] = round(float(note), 1)
             return sauber, ""
     except (TypeError, ValueError):
         return None, "Auftrag nicht lesbar"

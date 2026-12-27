@@ -32,6 +32,21 @@ class YamtrackDatum(unittest.TestCase):
         for falsch in ("²", "12a", "", "1" * 13):
             self.assertIsNone(yamtrack.pruefen({"aktion": "verbuchen", "art": "film", "media_id": falsch})[0], falsch)
 
+    def test_bewertung(self):
+        film = {"aktion": "verbuchen", "art": "film", "media_id": "603"}
+        self.assertNotIn("bewertung", yamtrack.pruefen(film)[0])
+        for note, soll in ((7.8, 7.8), (0, 0.0), (10, 10.0), (6.25, 6.2)):
+            self.assertEqual(yamtrack.pruefen({**film, "bewertung": note})[0]["bewertung"], soll)
+        for falsch in (-1, 10.5, "7,8", True, [7], float("nan")):
+            self.assertIsNone(yamtrack.pruefen({**film, "bewertung": falsch})[0], falsch)
+        serie = {"aktion": "verbuchen", "art": "serie", "media_id": "603", "folgen": [[1, 1]]}
+        self.assertEqual(yamtrack.pruefen(serie)[1], "")
+        self.assertIsNone(yamtrack.pruefen({**serie, "bewertung": 7.8})[0])
+
+    def test_programm_im_container_ist_gueltig(self):
+        compile(yamtrack.IM_CONTAINER, "im_container", "exec")
+        self.assertIn("import events.tasks", yamtrack.IM_CONTAINER)
+
 
 class ProxyAdresse(unittest.TestCase):
     def anfrage(self, fern, xff, proxy=""):
