@@ -87,7 +87,7 @@ MODULE: tuple[Modul, ...] = (
         (Bedarf("assistent", "ein Notiz-Assistent (eigener Dienst)", ("token",)),), farbe="#a36bff",
         menue=False, ziel="/blueprint/assistent",
     ),
-    Modul("eingang", "Eingang", "Texte, Links und Dateien ablegen; die Originale bleiben unverändert erhalten.", kern=True, farbe="#f76b15"),
+    Modul("eingang", "Eingang", "Texte, Links und Dateien ablegen; die Originale bleiben unverändert erhalten.", kern=True, farbe="#f76b15", platz="plus"),
     Modul("blueprint", "Blueprint", "Dein Heimnetz an einem Ort: eigener Plan, Zustand der Dienste, Netzplan und Assistent.", kern=True),
     Modul("onboarding", "Onboarding", "Dienste finden, verbinden und Module freischalten.", kern=True),
 )

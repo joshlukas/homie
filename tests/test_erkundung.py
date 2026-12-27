@@ -393,6 +393,8 @@ class Erkunden(unittest.IsolatedAsyncioTestCase):
         self.assertIn(">Heute</span>", vorn)
         self.assertNotIn('href="/m/gesundheit"', vorn)
         self.assertIn('href="/m/gesundheit"', mehr.split("</details>")[0])
+        ziele = [z.split('"')[0].split("#")[0].split("?")[0] for z in text.split('<nav class="menue"')[1].split("</nav>")[0].split('<a href="')[1:]]
+        self.assertEqual(len(ziele), len(set(ziele)), ziele)                             # „Mehr“ und „Neu“ führen nirgends doppelt hin
         self.assertIn('<a href="/eingang">Ablegen</a>', text)                          # ablegen geht immer …
         self.assertNotIn('href="/m/aufnahme?start=1"', text)                           # … sprechen nur mit Notiz-Assistent
         # Trainingskalender und Gesehenes sind eigene Ansichten; nur dort dürfen Plakate von https-Adressen kommen
