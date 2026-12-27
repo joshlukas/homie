@@ -6,7 +6,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-VERSION = "0.30.1"
+VERSION = "0.31.0"
 PAKET = Path(__file__).resolve().parent
 
 
@@ -31,6 +31,7 @@ class Einstellungen:
     bilder: Path = Path("/bilder")   # Ordner für das „Bild des Tages“ (freiwillig; leer oder fehlend = kein Bild)
     eingang_max: int = 500 * 1024 ** 2        # größte Datei im Eingang
     eingang_frei: int = 5 * 1024 ** 3         # so viel bleibt auf der Platte frei; kleine Texte dürfen bis 1 GB heran
+    aufgaben_liste: str = "todo.aufgaben"     # Aufgabenliste in Home Assistant ("" = aus)
     proxys: tuple = ()          # Netze des eigenen Reverse Proxys: nur deren X-Forwarded-For wird geglaubt (siehe _proxys)
 
     @property
@@ -72,6 +73,7 @@ def laden(umgebung: dict[str, str] | None = None) -> Einstellungen:
         gedaechtnis=u.get("HOMIE_GEDAECHTNIS_URL", "").strip().rstrip("/"),
         eingang_max=int(u.get("HOMIE_EINGANG_MAX_MB", "500")) * 1024 ** 2,
         eingang_frei=int(u.get("HOMIE_EINGANG_FREI_GB", "5")) * 1024 ** 3,
+        aufgaben_liste=u.get("HOMIE_AUFGABEN_LISTE", "todo.aufgaben").strip().lower(),
         proxys=_proxys(u.get("HOMIE_PROXY", "")),
         yamtrack_helfer=u.get("HOMIE_YAMTRACK_URL", "http://127.0.0.1:23751").strip().rstrip("/") if _an(u.get("HOMIE_YAMTRACK_SCHREIBEN"), False) else "",
     )

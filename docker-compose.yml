@@ -25,6 +25,7 @@ services:
       HOMIE_GEDAECHTNIS_URL: ${HOMIE_GEDAECHTNIS_URL:-}   # leer: derselbe Rechner wie der Notiz-Assistent, Port 8097
       HOMIE_EINGANG_MAX_MB: ${HOMIE_EINGANG_MAX_MB:-500}     # größte Datei im Eingang
       HOMIE_EINGANG_FREI_GB: ${HOMIE_EINGANG_FREI_GB:-5}     # so viel Platz bleibt immer frei
+      HOMIE_AUFGABEN_LISTE: ${HOMIE_AUFGABEN_LISTE:-todo.aufgaben}   # Aufgabenliste in Home Assistant
       HOMIE_PROXY: ${HOMIE_PROXY:-}   # Reverse Proxy davor? Seine Adresse oder sein Netz (siehe .env.example)
       TZ: ${TZ:-Europe/Berlin}
     volumes:

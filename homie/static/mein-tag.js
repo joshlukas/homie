@@ -53,13 +53,15 @@ function render(d) {
   });
 
   teil("Als Nächstes", () => {
+    $("#aufgabe-auf").hidden = !d.aufgabenliste || d.aufgabenliste.stand === "fehlt";      // ohne Liste in Home Assistant gibt es nichts, wohin eine Aufgabe käme
+    if ($("#aufgabe-auf").hidden && !neu.elements.text.value) formularZeigen(false);      // Angefangenes bleibt stehen
     const heute = iso(new Date()), m = new Date(); m.setDate(m.getDate() + 1);
     const wann = (a) => [a.tag === heute ? "heute" : a.tag === iso(m) ? "morgen" : "", a.wann ? a.wann + " Uhr" : ""].filter(Boolean).join(", ");
     const L = G.agenda.filter((a) => a.art !== "posten");          // Abbuchungen stehen in der Rechnung unter „Geld“
     const rest = L.slice(3);
     const blatt = (a) => { if (!a.tag) return `<i class="kal leer"></i>`; const t = new Date(a.tag + "T12:00"); return `<i class="kal${a.tag === heute ? " heute" : ""}"><small>${t.toLocaleDateString("de-DE", {weekday: "short"}).replace(".", "")}</small>${t.getDate()}</i>`; };
     const zeile = (a) => `<li class="${a.dringend ? "dringend" : ""}">${blatt(a)}<span>${esc(a.titel)}<small>${esc([wann(a), a.zusatz !== "Aufgabe" ? a.zusatz : ""].filter(Boolean).join(" · "))}</small></span>${a.art === "aufgabe" && a.id ? `<button type="button" class="haken" data-aufgabe="${esc(a.id)}" title="Aufgabe abhaken">Erledigt</button>` : ""}</li>`;
-    $("#agenda").innerHTML = `<h2>Als Nächstes</h2>` + (L.length ? `<ul class="zeilen">${L.slice(0, 3).map(zeile).join("")}</ul>` : `<p class="empty">In den nächsten sieben Tagen steht nichts an.</p>`)
+    $("#agenda").innerHTML = (L.length ? `<ul class="zeilen">${L.slice(0, 3).map(zeile).join("")}</ul>` : `<p class="empty">In den nächsten sieben Tagen steht nichts an.</p>`)
       + (rest.length ? `<details${agendaOffen ? " open" : ""}><summary>${rest.length} weitere</summary><ul class="zeilen">${rest.map(zeile).join("")}</ul></details>` : "");
     const auf = $("#agenda details");
     if (auf) auf.addEventListener("toggle", () => { agendaOffen = auf.open; });
@@ -123,6 +125,38 @@ function frageZeigen() {
     <div class="knoepfe">${f.link ? `<a href="${esc(f.link)}" target="_blank" rel="noopener noreferrer">Google Kalender</a>` : ""}<button type="button" data-ja="1"${f.link ? ' class="zweit"' : ""}>${esc(f.ja)}</button>${f.nein ? `<button type="button" data-ja="0">${esc(f.nein)}</button>` : ""}${fragen.length > 1 ? `<button type="button" class="spaeter" data-spaeter>Später</button><span>${stelle + 1} von ${fragen.length}</span>` : ""}</div>`;
   if (drin) { const n = [...k.querySelectorAll("button, a")]; (n.find((x) => x.textContent === drin) || k.querySelector("[data-spaeter]") || n[0]).focus({preventScroll: true}); }      // neu gezeichnet: die Tastatur bleibt hier
 }
+// Neue Aufgabe. Die Marke bleibt bis zum Erfolg dieselbe: Zweimal gedrückt oder nach einem Aussetzer noch einmal gesendet legt nichts doppelt an.
+const neu = $("#aufgabe-neu");
+let marke = "", markeFuer = "";
+function formularZeigen(an) { neu.hidden = !an; $("#aufgabe-auf").setAttribute("aria-expanded", String(an)); }
+$("#aufgabe-auf").addEventListener("click", () => { formularZeigen(neu.hidden); if (!neu.hidden) neu.elements.text.focus(); });
+neu.addEventListener("keydown", (ev) => { if (ev.key === "Escape") { formularZeigen(false); $("#aufgabe-auf").focus(); } });
+neu.addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const text = neu.elements.text.value.trim(), faellig = neu.elements.faellig.value, knopf = neu.querySelector("[type=submit]"), err = neu.querySelector(".err");
+  if (!text || knopf.disabled) return;
+  if (markeFuer !== text + "|" + faellig) {
+    markeFuer = text + "|" + faellig;
+    marke = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  const sperren = (an) => { knopf.disabled = an; neu.elements.text.readOnly = neu.elements.faellig.readOnly = an; };
+  sperren(true); err.hidden = true;
+  let da = false;                        // hat Homie geantwortet?
+  try {
+    const r = await fetch("/api/tag/aufgabe", {method: "POST", headers: {"Content-Type": "application/json", "X-Homie-CSRF": document.body.dataset.csrf}, body: JSON.stringify({text, faellig, marke})});
+    const j = await r.json();
+    da = true;
+    if (!j.ok) throw new Error(j.fehler || "abgelehnt");
+    markeFuer = ""; neu.reset(); formularZeigen(false); $("#aufgabe-auf").focus();
+    agendaOffen = true;                  // die neue Aufgabe steht oft weiter unten: aufgeklappt ist sie zu sehen
+    load();
+  } catch (e) {
+    err.textContent = da ? `Nicht gespeichert: ${e.message}` : "Unklar, ob gespeichert: Homie hat nicht geantwortet. Unverändert noch einmal senden legt nichts doppelt an.";
+    err.hidden = false;
+    if (!da) load();
+  }
+  sperren(false);
+});
 // Aufgabe in „Als Nächstes“ abhaken
 $("#agenda").addEventListener("click", async (ev) => {
   const b = ev.target.closest("button[data-aufgabe]");
@@ -134,7 +168,9 @@ $("#agenda").addEventListener("click", async (ev) => {
     const j = await r.json();
     if (!j.ok) throw new Error(j.fehler || "abgelehnt");
   } catch (e) {
+    await load();                        // erst neu zeichnen, dann melden: sonst wäre die Meldung gleich wieder weg
     $("#errors").insertAdjacentHTML("beforeend", `<p class="err">Die Aufgabe wurde nicht abgehakt: ${esc(e.message)}</p>`);
+    return;
   }
   load();
 });

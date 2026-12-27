@@ -115,29 +115,41 @@ class _Guide:
     def aufgaben(self) -> None:
         heute = self.heute
         ueber, faellig, offen = [], [], []
+        liste = self.d.get("aufgabenliste") or {}
+        # Maßgeblich ist die Liste in Home Assistant: Von dort bleibt alles stehen, bis es abgehakt ist.
+        alle = [{"id": p["id"], "text": p["text"], "daten": {"faellig": p["faellig"]}, "uhr": p["uhrzeit"]} for p in liste.get("punkte") or []]
+        warten = liste.get("wartend") or []
+        alle += [{"id": "", "text": w["text"], "daten": {"faellig": w["faellig"]}, "neben": "noch nicht in Home Assistant"} for w in warten]
         for e in self.typ("aufgabe"):
-            f, notiert = _datum((e.get("daten") or {}).get("faellig")), _datum(e.get("tag"))
-            if (e.get("daten") or {}).get("erledigt") or (e.get("daten") or {}).get("verworfen"):
-                continue                                    # abgehakt oder verworfen
-            nr = str(e.get("id") or "")
-            if f and f < heute - dt.timedelta(days=14):
-                continue                                    # längst vorbei: kein Fall mehr für heute
-            if f is None and notiert and notiert < heute - dt.timedelta(days=7):
-                continue
+            d = e.get("daten") or {}
+            if d.get("erledigt") or d.get("verworfen") or d.get("uebergabe") == "fertig" or d.get("kennung") in (liste.get("angenommen") or []):
+                continue                                    # abgehakt, verworfen oder längst in der Liste
+            f, notiert = _datum(d.get("faellig")), _datum(e.get("tag"))
+            if not d.get("uebergabe"):                      # Assistent ohne Übergabe an die Liste: Altes verschwindet von selbst
+                if (f and f < heute - dt.timedelta(days=14)) or (f is None and notiert and notiert < heute - dt.timedelta(days=7)):
+                    continue
+            alle.append({**e, "neben": {"offen": "noch nicht in der Aufgabenliste", "privat": "nur in Homie"}.get(d.get("uebergabe"), "")})
+        for e in alle:
+            f, nr, neben, uhr = _datum((e.get("daten") or {}).get("faellig")), str(e.get("id") or ""), e.get("neben") or "", e.get("uhr") or ""
+            mit = lambda s: " · ".join(t for t in (s, neben) if t)
             if f and f < heute:
                 ueber.append(e)
-                self.agenda.append({"tag": heute.isoformat(), "wann": "", "titel": e.get("text") or "", "art": "aufgabe", "zusatz": f"überfällig seit {_tagwort(f, heute)}", "dringend": True, "id": nr})
+                self.agenda.append({"tag": heute.isoformat(), "wann": "", "titel": e.get("text") or "", "art": "aufgabe", "zusatz": mit(f"überfällig seit {_tagwort(f, heute)}"), "dringend": True, "id": nr})
                 if nr:
                     self.aufgaben_fragen.append({"id": nr, "titel": e.get("text") or "Aufgabe", "faellig": f.isoformat()})
             elif f and f <= heute + dt.timedelta(days=VORAUS):
                 (faellig if f == heute else offen).append(e)
-                self.agenda.append({"tag": f.isoformat(), "wann": "", "titel": e.get("text") or "", "art": "aufgabe", "zusatz": "Aufgabe", "id": nr})
+                self.agenda.append({"tag": f.isoformat(), "wann": uhr, "titel": e.get("text") or "", "art": "aufgabe", "zusatz": neben or "Aufgabe", "id": nr})
             else:
                 offen.append(e)
-                self.agenda.append({"tag": "", "wann": "", "titel": e.get("text") or "", "art": "aufgabe", "zusatz": f"bis {_tagwort(f, heute)}" if f else "ohne Datum", "id": nr})
+                self.agenda.append({"tag": "", "wann": "", "titel": e.get("text") or "", "art": "aufgabe", "zusatz": mit(f"bis {_tagwort(f, heute)}" if f else "ohne Datum"), "id": nr})
         self.aufgaben_zahl = len(ueber) + len(faellig) + len(offen)
         if ueber:
             self.sag("Heute", "kritisch", f"[[{len(ueber)} {'Aufgabe ist' if len(ueber) == 1 else 'Aufgaben sind'} überfällig]]: {_liste([e.get('text') or '' for e in ueber])}.", "agenda")
+        if warten:
+            grund = next((w["fehler"] for w in warten if w["fehler"]), "")
+            self.sag("Heute", "achtung", f"[[{'Eine Aufgabe ist' if len(warten) == 1 else f'{len(warten)} Aufgaben sind'} noch nicht in Home Assistant]]. "
+                     f"{grund + ' ' if grund else ''}Homie versucht es jede Minute wieder.", "agenda")
         for e in self.typ("erinnerung"):
             notiert = _datum(e.get("tag"))
             if notiert and notiert >= heute - dt.timedelta(days=7):

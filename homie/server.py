@@ -19,7 +19,7 @@ import jinja2
 from aiohttp import web
 from yarl import URL
 
-from . import agenten, assistent, ausfuehren, bildtag, dokumente, eingang, gedaechtnis, gesundheit, guide, katalog, lage, meintag, module, plaene, proxmox, verbinden, yamtrack
+from . import agenten, assistent, aufgaben, ausfuehren, bildtag, dokumente, eingang, gedaechtnis, gesundheit, guide, katalog, lage, meintag, module, plaene, proxmox, verbinden, yamtrack
 from .ablage import Ablage
 from .anmeldung import COOKIE, MIN_LAENGE, Anmeldung, passwort_maengel
 from .config import PAKET, VERSION, Einstellungen
@@ -48,11 +48,13 @@ K_LAUF = web.AppKey("lauf", dict)
 K_LAGE = web.AppKey("lage", lage.Lage)
 K_EINGANG = web.AppKey("eingang", eingang.Eingang)
 K_AUFTRAEGE = web.AppKey("auftraege", set)      # laufende Übergaben aus dem Eingang an den Notiz-Assistenten
+K_AUFGABEN = web.AppKey("aufgaben", aufgaben.Aufgaben)
 TEILEN_WEG = "/eingang/teilen"
 K_MARKEN = web.AppKey("marken", dict)       # kurzlebige Marken für den Rahmen mit dem eigenen Plan: Marke → gültig bis
 K_BRIEFE = web.AppKey("briefe", dict)       # Bremse für den Briefkasten der Gesundheits-App: Absender → Zeitpunkte
 BRIEFKASTEN = "/api/health-webhook"
 YAMTRACK_WEG = "/api/yamtrack"
+AUFGABEN_WEG = "/api/aufgaben"
 
 
 def _ist_api(request: web.Request) -> bool:
@@ -154,8 +156,8 @@ async def torwaechter(request: web.Request, handler):
         # Die Gesundheits-App am Handy hat keine Anmeldung bei Homie. Sie weist sich mit ihrer Unterschrift aus,
         # die der Notiz-Assistent prüft – ohne Unterschrift nimmt schon Homie nichts an.
         return await handler(request)
-    if request.path == YAMTRACK_WEG and request.method == "POST":
-        # Der Notiz-Assistent trägt Gesehenes ein. Er weist sich mit dem Schlüssel aus, den Homie für ihn verwahrt.
+    if request.path in (YAMTRACK_WEG, AUFGABEN_WEG) and request.method == "POST":
+        # Der Notiz-Assistent trägt Gesehenes und eingesprochene Aufgaben ein. Er weist sich mit dem Schlüssel aus, den Homie für ihn verwahrt.
         return await handler(request)
     anm = request.app[K_ANM]
     sitzung = anm.sitzung_finden(request.cookies.get(COOKIE))
@@ -667,9 +669,11 @@ async def api_tag(request: web.Request) -> web.Response:
     tage = max(1, min(tage, 400))
     # Der Tagesguide vergleicht mit den letzten Wochen; deshalb wird immer mindestens ein Monat geholt,
     # auch wenn die Seite unten nur einen kürzeren Rückblick zeigt.
-    daten = await meintag.schnappschuss(
-        _zugang(app, "assistent", ("token",)), _zugang(app, "homeassistant", ("token",)), max(tage, 30), _ich(app), app[K_EINST].yamtrack)
-    daten = {**daten, "termine_erledigt": [z["name"].split(":", 1)[1] for z in app[K_DB].alle("SELECT name FROM merk WHERE name LIKE 'termin:%'")]}
+    daten, liste = await asyncio.gather(meintag.schnappschuss(
+        _zugang(app, "assistent", ("token",)), _zugang(app, "homeassistant", ("token",)), max(tage, 30), _ich(app), app[K_EINST].yamtrack), app[K_AUFGABEN].stand())
+    if liste["stand"] == "gestoert":
+        daten = {**daten, "fehler": [*daten["fehler"], f"Aufgabenliste nicht lesbar: {liste['grund']}"]}
+    daten = {**daten, "aufgabenliste": liste, "termine_erledigt": [z["name"].split(":", 1)[1] for z in app[K_DB].alle("SELECT name FROM merk WHERE name LIKE 'termin:%'")]}
     bild, tag = await _bild_heute(app)
     return web.json_response({**daten, "tage": tage, "guide": guide.erstellen(daten, dt.datetime.now(zone())), "bild": bildtag.marke(bild, tag) if bild else ""},
                              dumps=lambda o: json.dumps(o, ensure_ascii=False))
@@ -701,7 +705,72 @@ async def api_termin_erledigt(request: web.Request) -> web.Response:
     return web.json_response({"ok": True})
 
 
+async def api_aufgabe_neu(request: web.Request) -> web.Response:
+    """Eine in Homie getippte Aufgabe: erst festhalten, dann in Home Assistant eintragen."""
+    liste = request.app[K_AUFGABEN]
+    try:
+        d = await request.json()
+        marke, text, faellig = str(d["marke"]), str(d["text"]).strip(), str(d.get("faellig") or "")
+    except (ValueError, KeyError, TypeError):
+        return web.json_response({"ok": False, "fehler": "Ungültige Anfrage."}, status=400)
+    if not aufgaben.MARKE.fullmatch(marke) or not 0 < len(text) <= 500 or (faellig and not aufgaben._tag(faellig)):
+        return web.json_response({"ok": False, "fehler": "Text oder Datum fehlt oder ist ungültig."}, status=400)
+    if not liste.liste or liste.zugang() is None:
+        return web.json_response({"ok": False, "fehler": "Home Assistant ist nicht verbunden."}, status=409)
+    liste.annehmen("homie", marke, [{"text": text, "faellig": faellig}])
+    await liste.uebertragen()
+    return web.json_response({"ok": True, "wartet": len(liste.wartend())})
+
+
+async def api_aufgaben(request: web.Request) -> web.Response:
+    """Eingesprochene Aufgaben vom Notiz-Assistenten. „ok“ heißt: Homie hat sie sicher und kümmert sich um den Rest."""
+    app, liste = request.app, request.app[K_AUFGABEN]
+    if not _ist_assistent(request):
+        return web.json_response({"fehler": "nicht angemeldet"}, status=401)
+    if not liste.liste or liste.zugang() is None:
+        return web.json_response({"ok": False, "fehler": "Homie ist nicht mit Home Assistant verbunden."}, status=409)
+    try:
+        d = json.loads(await request.read())      # höchstens 64 KB, das begrenzt schon der Server
+        kennung, aufnahme, neu = str(d["kennung"]), str(d["aufnahme"]), d["aufgaben"]
+    except (ValueError, KeyError, TypeError):
+        return web.json_response({"ok": False, "fehler": "Ungültige Anfrage."}, status=400)
+    if (not aufgaben.MARKE.fullmatch(kennung) or not 0 < len(aufnahme) <= 300 or not isinstance(neu, list) or not 0 < len(neu) <= aufgaben.MAX_AUFGABEN
+            or not all(isinstance(a, dict) and isinstance(a.get("text"), str) and a["text"].strip() for a in neu)):
+        return web.json_response({"ok": False, "fehler": "Ungültige Anfrage."}, status=400)
+    zahl = liste.annehmen("notiz", kennung, neu, aufnahme)
+    await liste.uebertragen()
+    warten = [z for z in liste.wartend() if z["kennung"] == kennung]
+    return web.json_response({"ok": True, "neu": zahl, "wartet": len(warten), "grund": warten[0]["fehler"] if warten else ""}, dumps=lambda o: json.dumps(o, ensure_ascii=False))
+
+
+async def _aufgaben_nachtragen(app: web.Application):
+    """Holt jede Minute nach, was Home Assistant noch nicht angenommen hat."""
+    async def runde() -> None:
+        while True:
+            try:
+                await app[K_AUFGABEN].uebertragen()
+            except Exception as e:  # eine misslungene Runde darf die nächste nicht verhindern
+                print(f"Aufgaben: Übertragung gescheitert ({type(e).__name__})", flush=True)
+            await asyncio.sleep(60)
+    lauf = asyncio.create_task(runde())
+    yield
+    lauf.cancel()
+    await asyncio.gather(lauf, return_exceptions=True)
+
+
 async def api_tag_entscheid(request: web.Request) -> web.Response:
+    if request.match_info["art"] == "aufgabe":
+        try:
+            d = await request.json()
+            kennung = str(d["id"])
+        except (ValueError, KeyError, TypeError):
+            return web.json_response({"ok": False, "fehler": "Ungültige Anfrage."}, status=400)
+        if kennung.startswith("ha:"):      # steht in der Liste von Home Assistant; alles andere kennt nur der Assistent
+            try:
+                await request.app[K_AUFGABEN].entscheiden(kennung[3:], bool(d.get("annehmen")))
+            except aufgaben.AufgabenFehler as e:
+                return web.json_response({"ok": False, "fehler": str(e)}, dumps=lambda o: json.dumps(o, ensure_ascii=False))
+            return web.json_response({"ok": True})
     zugang = _zugang(request.app, "assistent", ("token",))
     if zugang is None:
         return web.json_response({"ok": False, "fehler": "Der Notiz-Assistent ist nicht verbunden."}, status=409)
@@ -785,12 +854,17 @@ async def briefkasten(request: web.Request) -> web.Response:
     return web.Response(body=antwort, status=status, content_type="application/json", charset="utf-8")
 
 
+def _ist_assistent(request: web.Request) -> bool:
+    """Weist sich der Aufrufer mit dem Schlüssel des verbundenen Notiz-Assistenten aus?"""
+    zugang = _zugang(request.app, "assistent", ("token",))
+    ausweis = request.headers.get("Authorization", "")
+    return zugang is not None and hmac.compare_digest(ausweis.encode(), f"Bearer {zugang[1]['token']}".encode())
+
+
 async def api_yamtrack(request: web.Request) -> web.Response:
     """Titel suchen und Gesehenes eintragen – nur für den verbundenen Notiz-Assistenten, nur wenn der Helfer eingeschaltet ist."""
     app = request.app
-    zugang = _zugang(app, "assistent", ("token",))
-    ausweis = request.headers.get("Authorization", "")
-    if zugang is None or not hmac.compare_digest(ausweis.encode(), f"Bearer {zugang[1]['token']}".encode()):
+    if not _ist_assistent(request):
         return web.json_response({"fehler": "nicht angemeldet"}, status=401)
     if not app[K_EINST].yamtrack_helfer:
         return web.json_response({"ok": False, "fehler": "Das Eintragen in Yamtrack ist in Homie nicht eingeschaltet."}, status=503)
@@ -1374,6 +1448,8 @@ def app_bauen(einst: Einstellungen, erkundung_ziele: list[str] | None = None, er
     app[K_EINGANG] = eingang.Eingang(db, einst.daten, einst.eingang_max, einst.eingang_frei, min(einst.eingang_frei, 1024 ** 3))
     app[K_AUFTRAEGE] = set()
     app.cleanup_ctx.append(_eingang_betreuen)
+    app[K_AUFGABEN] = aufgaben.Aufgaben(db, lambda: _zugang(app, "homeassistant", ("token",)), einst.aufgaben_liste)
+    app.cleanup_ctx.append(_aufgaben_nachtragen)
     plaene.unterbrochene_markieren(db)
     app[K_JINJA] = jinja2.Environment(
         loader=jinja2.FileSystemLoader(PAKET / "templates"), autoescape=True, trim_blocks=True, lstrip_blocks=True
@@ -1408,6 +1484,8 @@ def app_bauen(einst: Einstellungen, erkundung_ziele: list[str] | None = None, er
         web.get("/api/bild-des-tages", api_bild),
         web.post(BRIEFKASTEN, briefkasten),
         web.post(YAMTRACK_WEG, api_yamtrack),
+        web.post(AUFGABEN_WEG, api_aufgaben),
+        web.post("/api/tag/aufgabe", api_aufgabe_neu),
         web.post("/m/finanzen/import", finanzen_import),
         web.get("/api/dokumente", api_dokumente),
         web.get("/api/dokumente/suche", api_dokumente_suche),

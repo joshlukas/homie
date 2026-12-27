@@ -182,6 +182,17 @@ a.geldkopf:hover { background: var(--kopf); }
 .frage .knoepfe span { margin-left: auto; color: var(--muted); font-size: 13px; }
 .agenda { padding-bottom: 10px; }
 .agenda h2, .kachel > span:first-child { display: block; margin: 0 0 4px; font: 600 13.5px/1.4 var(--body); color: var(--messing-t); letter-spacing: 0; text-transform: none; }
+.agenda .kopfzeile { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+#aufgabe-auf { min-height: 34px; margin: -7px -10px -5px 0; padding: 4px 10px; border: 0; background: none; box-shadow: none; color: var(--muted); font: 600 13.5px/1.4 var(--body); cursor: pointer; }
+#aufgabe-auf[hidden], #aufgabe-neu[hidden] { display: none; }
+#aufgabe-auf:hover, #aufgabe-auf:focus-visible { color: var(--text); }
+#aufgabe-neu { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0 10px; }
+#aufgabe-neu input { min-height: 40px; box-sizing: border-box; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--text) 24%, transparent); border-radius: 12px; background: var(--feld); color: var(--text); font: 400 16px/1.3 var(--body); }
+#aufgabe-neu input[name="text"] { flex: 1 1 100%; min-width: 0; }
+#aufgabe-neu label { flex: 1; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; }
+#aufgabe-neu button { min-height: 40px; padding: 8px 18px; border: 0; border-radius: 999px; background: var(--knopf); color: var(--auf-knopf); font: 600 14px var(--body); cursor: pointer; }
+#aufgabe-neu button:disabled { opacity: .5; }
+#aufgabe-neu .err { flex: 1 1 100%; margin: 0; }
 .zeilen { list-style: none; margin: 0; padding: 0; }
 .zeilen li { display: flex; align-items: center; gap: 13px; padding: 6px 0; border: 0; font-size: 15.5px; line-height: 1.3; }
 .zeilen li > span { min-width: 0; overflow-wrap: anywhere; font-weight: 550; }

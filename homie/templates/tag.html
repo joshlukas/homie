@@ -29,7 +29,16 @@
     <div id="entscheiden" class="karte frage" aria-live="polite" hidden></div>
   </section>
   <section class="rechts">
-    <div id="agenda" class="karte agenda"></div>
+    <div class="karte agenda">
+      <div class="kopfzeile"><h2>Als Nächstes</h2><button type="button" id="aufgabe-auf" aria-expanded="false" aria-controls="aufgabe-neu" hidden>+ Aufgabe</button></div>
+      <form id="aufgabe-neu" hidden>
+        <input name="text" aria-label="Aufgabe" placeholder="Was ist zu tun?" maxlength="500" required autocomplete="off">
+        <label>Bis <input name="faellig" type="date" aria-label="Fällig am (freiwillig)"></label>
+        <button type="submit">Anlegen</button>
+        <p class="err" role="alert" hidden></p>
+      </form>
+      <div id="agenda"></div>
+    </div>
     <div id="koerper" class="tagespaar"></div>
   </section>
 </main>

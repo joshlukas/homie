@@ -80,7 +80,7 @@ HA = {
          {"state": "8432", "last_changed": dt.datetime.now(dt.timezone.utc).isoformat()},
          {"state": "unavailable", "last_changed": dt.datetime.now(dt.timezone.utc).isoformat()}],
     ]),
-    "POST /api/services/todo/get_items": _ha(lambda r: {"service_response": {"todo.einkauf": {"items": [
+    "POST /api/services/todo/get_items": _ha(lambda r: {"service_response": {"todo.aufgaben": {"items": [
         {"summary": "Milch", "status": "needs_action"}, {"summary": "Paket abholen", "status": "needs_action", "due": "2020-01-01"}]}}}),
 }
 

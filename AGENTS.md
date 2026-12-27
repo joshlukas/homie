@@ -31,7 +31,7 @@ Ein vorgeschlagener Plan ist ein Entwurf. Lesen, bestätigen und ausführen kann
 ## Grenzen
 
 - Homie bleibt im Heimnetz. Keine Portfreigaben, keine Tunnel, keine Cloud-Dienste ohne ausdrücklichen Auftrag.
-- Bestehende Dienste im Netz werden nur gelesen. Anlegen, Ändern oder Löschen von VMs, Containern und Daten nur nach bestätigtem Plan.
+- Bestehende Dienste im Netz werden nur gelesen. Ausnahme in Home Assistant: die eine Aufgabenliste (`HOMIE_AUFGABEN_LISTE`). Anlegen, Ändern oder Löschen von VMs, Containern und Daten nur nach bestätigtem Plan.
 - Homies Docker-Zugriff bleibt lesend und über den Zwischendienst `docker-lesen`. Den Docker-Socket nicht direkt in `homie` einhängen. Die einzige schreibende Stelle ist der abschaltbare Dienst `yamtrack-helfer` (von Haus aus aus): Er führt nur sein festes Programm im Yamtrack-Container aus – nicht um weitere Aufträge erweitern.
 
 ## Aufbau des Programms
@@ -54,6 +54,7 @@ Ein vorgeschlagener Plan ist ein Entwurf. Lesen, bestätigen und ausführen kann
 | `homie/guide.py` | Tagesguide für „Heute“: zieht aus dem Schnappschuss mit festen Regeln Schlüsse (Hinweise, Agenda, Ampeln). Kein Sprachmodell; jede Regel schweigt, wenn ihre Daten fehlen. Neue Regeln brauchen einen Test in `tests/test_grundgeruest.py` |
 | `homie/bildtag.py` | Bild des Tages: wählt täglich ein Bild aus dem nur lesbar eingehängten Ordner `/bilder`; ausgeliefert unter `GET /api/bild-des-tages` mit fester Bildart (nie HTML oder SVG) |
 | `homie/yamtrack.py` | Gesehenes in Yamtrack eintragen: Prüfung der Aufträge und der kleine Helfer mit Docker-Zugang (`python -m homie yamtrack-helfer`) |
+| `homie/aufgaben.py` | Aufgabenliste: maßgeblich ist eine Liste in Home Assistant. Liest, hakt ab, trägt Neues ein; Neues steht zuerst in Homies Datenbank und gilt erst als übertragen, wenn es in der Liste wieder zu lesen ist. Gelöscht wird dort nie |
 | `homie/lage.py` | Serverlage für „Heute“ und Blueprint: prüft lesend Dienste, Container und Proxmox (`/api/lage`); „Weiß ich“ schaltet einen Hinweis stumm, bis er sich ändert |
 | `homie/proxmox.py` | Proxmox lesen (VMs, Container, Speicher) |
 | `homie/plaene.py` | Pläne entwerfen und prüfen; enthält bewusst keinen schreibenden Aufruf |
@@ -65,4 +66,4 @@ Ein vorgeschlagener Plan ist ein Entwurf. Lesen, bestätigen und ausführen kann
 
 Das Menü ist für alle Seiten dasselbe: Vorlage `templates/_menue.html`, Aussehen `static/menue.css` (wird überall zuletzt geladen). Neue Seiten binden beides ein. Vorn stehen nur die Seiten für jeden Tag (`platz="haupt"` in `module.py`), alles andere unter „Mehr“. „Heute“ soll auf einen Handybildschirm passen: nichts ergänzen, was dort nicht täglich gebraucht wird.
 
-Neue Seiten und API-Wege sind automatisch geschützt. Öffentlich sind nur die in `OEFFENTLICH` genannten Wege, der Briefkasten `POST /api/health-webhook` (nimmt nur unterschriebene Lieferungen an und reicht sie weiter) und `POST /api/yamtrack` (nur mit dem Schlüssel des verbundenen Notiz-Assistenten, nur bei eingeschaltetem Helfer) – diese Liste nicht erweitern.
+Neue Seiten und API-Wege sind automatisch geschützt. Öffentlich sind nur die in `OEFFENTLICH` genannten Wege, der Briefkasten `POST /api/health-webhook` (nimmt nur unterschriebene Lieferungen an und reicht sie weiter) sowie `POST /api/yamtrack` (nur bei eingeschaltetem Helfer) und `POST /api/aufgaben` (eingesprochene Aufgaben), beide nur mit dem Schlüssel des verbundenen Notiz-Assistenten – diese Liste nicht erweitern.

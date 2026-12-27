@@ -90,6 +90,20 @@ CREATE TABLE IF NOT EXISTS eingang (            -- abgelegte Texte, Links und Da
     weiter_offen INTEGER NOT NULL DEFAULT 0     -- 1: Bei einer früheren Übergabe blieb unklar, ob sie ankam
 );
 CREATE INDEX IF NOT EXISTS eingang_sha ON eingang(sha256);
+CREATE TABLE IF NOT EXISTS aufgabe (            -- neue Aufgaben auf dem Weg in die Liste von Home Assistant (siehe aufgaben.py)
+    id TEXT PRIMARY KEY,                        -- Kennung der Lieferung und laufende Nummer
+    kennung TEXT NOT NULL,                      -- dieselbe Lieferung noch einmal legt nichts doppelt an
+    aufnahme TEXT NOT NULL DEFAULT '',          -- Name der Aufnahme beim Notiz-Assistenten; leer = in Homie angelegt
+    pruefwert TEXT NOT NULL,                    -- Text und Fälligkeit als SHA-256: bleibt, wenn der Text nach der Übertragung entfernt ist
+    text TEXT NOT NULL,                         -- nur bis zur Übertragung, danach leer
+    faellig TEXT NOT NULL DEFAULT '',
+    notiz TEXT NOT NULL,                        -- Beschreibung in Home Assistant, mit der Marke zum Wiedererkennen
+    versucht INTEGER NOT NULL DEFAULT 0,        -- zuletzt abgeschickt, Ausgang noch offen
+    uebertragen INTEGER NOT NULL DEFAULT 0,
+    fehler TEXT NOT NULL DEFAULT '',
+    angelegt INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS aufgabe_kennung ON aufgabe(kennung);
 CREATE TABLE IF NOT EXISTS ablage (
     name TEXT PRIMARY KEY,             -- z. B. dienst:3:token
     nonce BLOB NOT NULL,

@@ -63,9 +63,9 @@ def _bilder(ordner: pathlib.Path) -> pathlib.Path:
 def _eintraege():
     roh = [
         (0, 7, 40, "essen", "Beim Bäcker zwei Brötchen und einen Kaffee geholt.", {"titel": "Bäcker", "betrag_eur": 4.3, "cospend": "eingetragen: Bäcker 4,30 €, Lebensmittel"}),
-        (0, 12, 15, "aufgabe", "Winterreifen-Termin in der Werkstatt ausmachen", {"faellig": tag(-4)}),
+        (0, 12, 15, "aufgabe", "Winterreifen-Termin in der Werkstatt ausmachen", {"faellig": tag(-4), "uebergabe": "fertig"}),
         (0, 12, 15, "erinnerung", "Geschenk für Mias Geburtstag besorgen", {"titel": ""}),
-        (6, 8, 30, "aufgabe", "Altglas zum Container bringen", {"faellig": tag(2)}),
+        (6, 8, 30, "aufgabe", "Altglas zum Container bringen", {"faellig": tag(2), "uebergabe": "fertig"}),
         (0, 18, 5, "sport", "45 Minuten auf dem Crosstrainer", {"titel": "Crosstrainer", "dauer_min": 45, "training_tag": tag(0)}),
         (1, 9, 10, "termin", "Schornsteinfeger", {"datum": tag(-5), "uhrzeit": "10:00", "ort": ""}),
         (1, 20, 30, "medien", "Zwei Folgen von „Nordlicht“ geschaut.", {"titel": "Nordlicht", "yamtrack": "verbucht: Nordlicht S01E05, S01E06"}),
@@ -259,12 +259,31 @@ async def ha_termine(request):
                               {"summary": "Wochenendausflug", "start": {"date": tag(-6)}, "end": {"date": tag(-8)}}])
 
 
+AUFGABEN = [{"uid": "a1", "summary": "Winterreifen-Termin in der Werkstatt ausmachen", "status": "needs_action", "due": tag(-4)},
+            {"uid": "a2", "summary": "Altglas zum Container bringen", "status": "needs_action", "due": tag(2)},
+            {"uid": "a3", "summary": "Lampe im Flur tauschen", "status": "needs_action"}]
+
+
+async def ha_aufgaben(request):
+    """todo.get_items, add_item und update_item, so weit Homie sie braucht."""
+    d, was = await request.json(), request.match_info["was"]
+    if was == "get_items":
+        return web.json_response({"service_response": {"todo.aufgaben": {"items": [a for a in AUFGABEN if a["status"] in d.get("status", ["needs_action", "completed"])]}}})
+    if was == "add_item":
+        AUFGABEN.append({"uid": uuid.uuid4().hex, "summary": d["item"], "status": "needs_action", "description": d.get("description", ""), **({"due": d["due_date"]} if "due_date" in d else {})})
+    elif was == "update_item":
+        next(a for a in AUFGABEN if a["uid"] == d["item"]).update({k: d[k] for k in ("status", "description") if k in d})
+    return web.json_response([])
+
+
 async def ha_start(request):
     return web.Response(text="<html><head><title>Home Assistant</title></head></html>", content_type="text/html")
 
 
 HOMEASSISTANT = [web.get("/", ha_start), web.get("/api/", lambda r: web.json_response({"message": "API running."})), web.get("/api/states", ha_zustaende),
-                 web.get("/api/history/period/{ab}", ha_verlauf), web.get("/api/calendars", ha_kalender), web.get("/api/calendars/{k}", ha_termine)]
+                 web.get("/api/history/period/{ab}", ha_verlauf), web.get("/api/calendars", ha_kalender), web.get("/api/calendars/{k}", ha_termine),
+                 web.get("/api/states/todo.aufgaben", lambda r: web.json_response({"entity_id": "todo.aufgaben", "state": str(len(AUFGABEN))})),
+                 web.post("/api/services/todo/{was}", ha_aufgaben)]
 
 
 # ---------- Paperless-ngx ----------
