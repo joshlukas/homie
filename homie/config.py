@@ -6,7 +6,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-VERSION = "0.31.1"
+VERSION = "0.32.0"
 PAKET = Path(__file__).resolve().parent
 
 
@@ -29,6 +29,7 @@ class Einstellungen:
     yamtrack_helfer: str = ""   # Adresse des Helfers, der Gesehenes in Yamtrack einträgt ("" = aus)
     gedaechtnis: str = ""       # Adresse des Gedächtnis-Dienstes ("" = derselbe Rechner wie der Notiz-Assistent, Port 8097)
     bilder: Path = Path("/bilder")   # Ordner für das „Bild des Tages“ (freiwillig; leer oder fehlend = kein Bild)
+    bild_gesichter: bool = True      # Ausschnitt des Tagesbilds nach Gesichtern ausrichten (nur mit Immich auf demselben Rechner)
     eingang_max: int = 500 * 1024 ** 2        # größte Datei im Eingang
     eingang_frei: int = 5 * 1024 ** 3         # so viel bleibt auf der Platte frei; kleine Texte dürfen bis 1 GB heran
     aufgaben_liste: str = "todo.aufgaben"     # Aufgabenliste in Home Assistant ("" = aus)
@@ -70,6 +71,7 @@ def laden(umgebung: dict[str, str] | None = None) -> Einstellungen:
         beispiele=Path(u.get("HOMIE_BEISPIELE", PAKET.parent / "config" / "beispiel-dienste.json")),
         yamtrack=u.get("HOMIE_YAMTRACK_DB", "/yamtrack/db.sqlite3"),
         bilder=Path(u.get("HOMIE_BILDER", "/bilder")),
+        bild_gesichter=_an(u.get("HOMIE_BILD_GESICHTER"), True),
         gedaechtnis=u.get("HOMIE_GEDAECHTNIS_URL", "").strip().rstrip("/"),
         eingang_max=int(u.get("HOMIE_EINGANG_MAX_MB", "500")) * 1024 ** 2,
         eingang_frei=int(u.get("HOMIE_EINGANG_FREI_GB", "5")) * 1024 ** 3,

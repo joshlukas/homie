@@ -185,6 +185,8 @@ Fotos und Dateien kommen über den Plus-Knopf → *Ablegen* in den Eingang. Dort
 
 „Heute“ zeigt oben ein Bild, jeden Tag ein anderes. Die Bilder (jpg, png, webp, gif, avif) liegen im Volume `homie-bilder`; Homie liest dort nur. Ist der Ordner leer, bleibt der Platz weg. Wiederholt wird ein Bild erst, wenn alle an der Reihe waren.
 
+Läuft auf demselben Rechner Immich, fragt Homie dessen Gesichtserkennung, wo auf dem Bild Gesichter sind, und richtet den Ausschnitt danach aus. Das Bild bleibt dabei auf dem Rechner, gemerkt werden nur vier Zahlen je Bild. Ohne Immich oder ohne Gesicht gilt die Bildmitte; `HOMIE_BILD_GESICHTER=0` schaltet es ab. Fotos mit Drehvermerk (EXIF) bleiben außen vor.
+
 Mit `HOMIE_BILDER_FREIGABE=1` gibt der kleine Dienst `bilder-freigabe` diesen einen Ordner im Heimnetz als Windows-Freigabe frei: `smb://<Rechner>/bilder`, zum Lesen und Schreiben. Die Freigabe hat **kein Passwort** – jedes Gerät im Heimnetz kann Bilder ablegen und löschen. Schalte sie nur ein, wenn du allen Geräten dort vertraust; angenommen werden ohnehin nur private Adressen. Ohne Freigabe kommen Bilder zum Beispiel mit `docker cp` in das Volume.
 
 ## Eigene Seiten

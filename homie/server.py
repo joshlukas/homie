@@ -675,13 +675,46 @@ async def api_tag(request: web.Request) -> web.Response:
         daten = {**daten, "fehler": [*daten["fehler"], f"Aufgabenliste nicht lesbar: {liste['grund']}"]}
     daten = {**daten, "aufgabenliste": liste, "termine_erledigt": [z["name"].split(":", 1)[1] for z in app[K_DB].alle("SELECT name FROM merk WHERE name LIKE 'termin:%'")]}
     bild, tag = await _bild_heute(app)
-    return web.json_response({**daten, "tage": tage, "guide": guide.erstellen(daten, dt.datetime.now(zone())), "bild": bildtag.marke(bild, tag) if bild else ""},
+    return web.json_response({**daten, "tage": tage, "guide": guide.erstellen(daten, dt.datetime.now(zone())), "bild": bildtag.marke(bild, tag) if bild else "",
+                              "bildfokus": _bildfokus(app, bild)},
                              dumps=lambda o: json.dumps(o, ensure_ascii=False))
 
 
 async def _bild_heute(app: web.Application):
     tag = dt.datetime.now(zone()).date()
     return await asyncio.get_running_loop().run_in_executor(None, bildtag.heute, app[K_EINST].bilder, tag), tag
+
+
+def _bildfokus(app: web.Application, bild) -> list | None:
+    """Wo die Gesichter sind: [links, oben, rechts, unten], [] ohne Gesicht, None solange unbekannt."""
+    z = app[K_DB].eine("SELECT wert FROM merk WHERE name=?", (bildtag.schluessel(bild),)) if bild else None
+    return json.loads(z["wert"]) if z else None
+
+
+async def _bilder_vorbereiten(app: web.Application):
+    """Sucht auf dem Bild von heute und dem von morgen die Gesichter, bevor jemand die Seite öffnet."""
+    async def runde() -> None:
+        while True:
+            offen = False
+            try:
+                tag = dt.datetime.now(zone()).date()
+                for t in (tag, tag + dt.timedelta(days=1)):
+                    bild = await asyncio.to_thread(bildtag.heute, app[K_EINST].bilder, t)
+                    if bild is None or _bildfokus(app, bild) is not None:
+                        continue
+                    fokus = await bildtag.gesichter(app[K_EINST].docker_url, bild)
+                    if fokus is None:
+                        offen = True
+                    else:
+                        app[K_DB].ausfuehren("INSERT OR REPLACE INTO merk (name, wert) VALUES (?, ?)", (bildtag.schluessel(bild), json.dumps(fokus)))
+            except Exception as e:  # eine misslungene Runde darf die nächste nicht verhindern
+                print(f"Bild des Tages: Gesichter nicht bestimmt ({type(e).__name__})", flush=True)
+            await asyncio.sleep(300 if offen else 900)
+    lauf = asyncio.create_task(runde()) if app[K_EINST].bild_gesichter and app[K_EINST].docker_url else None
+    yield
+    if lauf:
+        lauf.cancel()
+        await asyncio.gather(lauf, return_exceptions=True)
 
 
 async def api_bild(request: web.Request) -> web.StreamResponse:
@@ -1450,6 +1483,7 @@ def app_bauen(einst: Einstellungen, erkundung_ziele: list[str] | None = None, er
     app.cleanup_ctx.append(_eingang_betreuen)
     app[K_AUFGABEN] = aufgaben.Aufgaben(db, lambda: _zugang(app, "homeassistant", ("token",)), einst.aufgaben_liste)
     app.cleanup_ctx.append(_aufgaben_nachtragen)
+    app.cleanup_ctx.append(_bilder_vorbereiten)
     plaene.unterbrochene_markieren(db)
     app[K_JINJA] = jinja2.Environment(
         loader=jinja2.FileSystemLoader(PAKET / "templates"), autoescape=True, trim_blocks=True, lstrip_blocks=True

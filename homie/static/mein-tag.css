@@ -149,9 +149,12 @@ main.heute { max-width: 980px; display: grid; grid-template-columns: minmax(0, 1
 .stoerung li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 5px 0; border: 0; font-size: 15px; font-weight: 550; line-height: 1.35; }
 .stoerung li span { min-width: 0; overflow-wrap: anywhere; }
 .stoerung button { flex: none; min-height: 34px; padding: 5px 13px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--text) 28%, transparent); background: none; box-shadow: none; color: var(--text); font: 600 13px var(--body); cursor: pointer; }
-.tagesbild .bildtag { display: block; height: 190px; border-radius: 22px; overflow: hidden; }
-.tagesbild img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; }
-.tagesbild .bildtag::after { content: ""; position: absolute; inset: 0; border-radius: 22px; background: linear-gradient(transparent 45%, rgba(14, 16, 20, 0.72)); pointer-events: none; }
+.tagesbild .bildtag { position: relative; display: block; height: 300px; border-radius: 22px; overflow: hidden; }
+.tagesbild .motiv { position: absolute; max-width: none; }
+.tagesbild .weich { display: none; position: absolute; inset: -120px; width: calc(100% + 240px); height: calc(100% + 240px); object-fit: fill; filter: blur(48px) brightness(0.85); }
+.tagesbild .schmal .weich { display: block; }
+.tagesbild .schmal .motiv { -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); }
+.tagesbild .bildtag::after { content: ""; position: absolute; inset: 0; border-radius: 22px; background: linear-gradient(transparent 58%, rgba(14, 16, 20, 0.66)); pointer-events: none; }
 .heute h1 { margin: 4px 2px; font: 650 22px/1.2 var(--display); letter-spacing: -0.015em; color: var(--text); }
 .tagesbild .bildtag:not([hidden]) + h1 { position: absolute; left: 18px; bottom: 14px; margin: 0; pointer-events: none; }
 .karte { display: block; box-shadow: var(--shadow); padding: 16px 18px; border-radius: 20px; background: var(--surface); color: var(--text); text-decoration: none; }
@@ -216,7 +219,7 @@ a.geldkopf:hover { background: var(--kopf); }
 .kachel .saeulen i { flex: 1; border-radius: 3px; background: color-mix(in srgb, var(--blau) 38%, transparent); } .kachel .saeulen i.heute { background: var(--blau); }
 @media (max-width: 760px) {
   main.heute { grid-template-columns: minmax(0, 1fr); } main.heute, .heute > section, .tagespaar { gap: 10px; }
-  .tagesbild .bildtag { height: 78px; } .tagesbild .bildtag:not([hidden]) + h1 { left: 16px; bottom: 11px; font-size: 19px; }
+  .tagesbild .bildtag { height: 150px; } .tagesbild .bildtag:not([hidden]) + h1 { left: 16px; bottom: 11px; font-size: 19px; }
   .server:not(.stoerung) a { padding: 10px 16px; } .heute > .stoerung { padding: 10px 16px; }
   .karte { padding: 13px 16px; } .geldkopf b { font-size: 38px; } .geldkopf .zahl { margin-bottom: 9px; }
   .warnungen { padding: 4px 16px; } .agenda { padding-bottom: 5px; } .zeilen li { padding: 3px 0; } .agenda h2 { margin-bottom: 2px; } .frage .knoepfe { margin-top: 9px; } .frage .knoepfe :is(a, button) { min-height: 38px; padding: 6px 14px; } .woche { margin-top: 9px; } .heute details > summary { padding: 4px 0; } .kachel { padding: 11px 14px; }

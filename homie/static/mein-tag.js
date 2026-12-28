@@ -11,6 +11,29 @@ let fragen = [], stelle = 0;              // offene Entscheidungen und die, die 
 const erledigt = new Set();               // gerade beantwortet: nicht noch einmal zeigen, bis der Assistent es auch weiß
 let agendaOffen = false;
 
+// Bild des Tages: Der Ausschnitt richtet sich nach den Gesichtern (d.bildfokus, Anteile des Bildes). Ist ein Kopf für das breite Band zu groß,
+// wird so weit herausgezoomt, dass er ganz zu sehen ist; die Seiten füllt dann dasselbe Bild, weich gezeichnet.
+let fokus = [];
+function bildAusrichten() {
+  const bt = $("#bildtag"), im = bt.querySelector(".motiv"), B = bt.clientWidth, H = bt.clientHeight, b = im.naturalWidth, h = im.naturalHeight;
+  if (!B || !H || !b || !h) return;
+  const voll = Math.max(B / b, H / h);
+  let mass = voll, mx = b / 2, my = h * 0.42;                          // ohne Gesicht: Mitte, etwas höher
+  if (fokus.length === 4) {
+    const [l, o, r, u] = fokus, g = (u - o) * h, oben = Math.max(0, o * h - 0.35 * g), unten = Math.min(h, u * h + 0.12 * g);      // Platz für Haare und Kinn
+    const passt = H / (unten - oben);
+    if (passt * 1.08 < voll) mass = Math.max(passt, H / h);
+    mx = (l + r) / 2 * b; my = (oben + unten) / 2;
+  }
+  const breit = b * mass, hoch = h * mass, grenze = (v, min) => Math.min(0, Math.max(min, v)), schmal = breit < B - 1,
+    ziel = B * (fokus.length !== 4 ? 0.5 : B < 500 ? 0.74 : 0.62);                      // Gesichter etwas nach rechts: links unten steht das Datum
+  im.style.width = breit + "px"; im.style.height = hoch + "px";
+  im.style.left = (schmal ? Math.max(0, Math.min(B - breit, ziel - mx * mass)) : grenze(ziel - mx * mass, B - breit)) + "px";
+  im.style.top = grenze(H / 2 - my * mass, H - hoch) + "px";
+  bt.classList.toggle("schmal", schmal);
+}
+new ResizeObserver(bildAusrichten).observe($("#bildtag"));
+
 function render(d) {
   const G = {agenda: [], ampeln: [], wichtig: [], geld: null, kopf: "", ...(d.guide || {})};
   $("#errors").innerHTML = (d.fehler || []).map((f) => `<p class="err">${esc(f)}</p>`).join("");
@@ -27,8 +50,9 @@ function render(d) {
     const bt = $("#bildtag"), adr = d.bild ? "/api/bild-des-tages?v=" + encodeURIComponent(d.bild) : "";
     if (bt.dataset.v !== adr) {
       bt.dataset.v = adr; bt.hidden = !adr;
-      if (adr) { const im = bt.querySelector("img"); im.onerror = () => { bt.hidden = true; }; im.src = adr; bt.href = adr; }
+      if (adr) { const im = bt.querySelector(".motiv"); im.onerror = () => { bt.hidden = true; }; im.onload = bildAusrichten; im.src = adr; bt.querySelector(".weich").src = adr; bt.href = adr; }
     }
+    if (fokus + "" !== (d.bildfokus || []) + "") { fokus = d.bildfokus || []; bildAusrichten(); }
   });
 
   teil("Geld", () => {

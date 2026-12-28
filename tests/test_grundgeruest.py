@@ -271,6 +271,53 @@ class BildDesTages(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await r.read(), b"\xff\xd8\xff\xe0bild")
         self.assertRegex((await (await self.c.get("/api/tag?tage=1")).json())["bild"], "^[0-9a-f]{16}$")
 
+    async def test_ausschnitt_nach_gesichtern(self):
+        import datetime as dt
+        import json
+        from unittest import mock
+
+        from aiohttp import web
+        from homie import bildtag
+        from homie.server import K_DB
+        k = lambda x1, y1, x2, y2: {"boundingBox": {"x1": x1, "y1": y1, "x2": x2, "y2": y2}, "score": 0.9}
+        gefragt, antwort = [], {"imageWidth": 200, "imageHeight": 100, "facial-recognition": [k(20, 10, 60, 60), k(100, 20, 140, 60), k(190, 90, 195, 95)]}
+
+        async def predict(r):
+            f = await r.post()
+            gefragt.append((json.loads(f["entries"])["facial-recognition"]["detection"]["modelName"], f["image"].file.read()))
+            return web.json_response(antwort)
+        app = web.Application()
+        image = ["ghcr.io/immich-app/immich-machine-learning:v4"]
+        app.add_routes([web.post("/predict", predict), web.get("/containers/json", lambda r: web.json_response(
+            [{"Image": "x", "State": "running"}, {"Image": image[0], "State": "running", "NetworkSettings": {"Networks": {"n": {"IPAddress": "127.0.0.1"}}}}]))])
+        s = TestServer(app, host="127.0.0.1")
+        await s.start_server()
+        self.addAsyncCleanup(s.close)
+        bild, docker = self.bilder / "a.jpg", f"http://127.0.0.1:{s.port}"
+        bild.write_bytes(b"\xff\xd8\xff\xe0\0\x04ab\xff\xda")
+        with mock.patch.object(bildtag, "ML_PORT", s.port):
+            # beide großen Gesichter zählen, das winzige im Hintergrund nicht
+            self.assertEqual(await bildtag.gesichter(docker, bild), [0.1, 0.1, 0.7, 0.6])
+            self.assertEqual(gefragt, [("buffalo_l", bild.read_bytes())])
+            antwort["facial-recognition"] = []
+            self.assertEqual(await bildtag.gesichter(docker, bild), [])
+            antwort.clear()                                                    # unerwartete Antwort: später noch einmal, kein Absturz
+            self.assertIsNone(await bildtag.gesichter(docker, bild))
+            gefragt.clear()
+            image[0] = "anderes"
+            self.assertIsNone(await bildtag.gesichter(docker, bild))
+            for art, orient in ((b"II*\0\x08\0\0\0\x01\0", b"\x12\x01\x03\0\x01\0\0\0\x06\0\0\0"), (b"MM\0*\0\0\0\x08\0\x01", b"\x01\x12\0\x03\0\0\0\x01\0\x06\0\0")):
+                exif = b"Exif\0\0" + art + orient
+                bild.write_bytes(b"\xff\xd8\xff\xe1" + (len(exif) + 2).to_bytes(2, "big") + exif + b"\xff\xda")
+                self.assertEqual(await bildtag.gesichter(docker, bild), [])      # gedrehtes Foto: nicht mit falschen Koordinaten ausrichten
+            for kaputt in (b"", b"\xff\xd8", b"\xff\xd8\xff\xe1\0\0", b"\xff\xd8\xff\xe1\xff\xffExif\0\0II"):
+                self.assertFalse(bildtag._gedreht(kaputt))
+            self.assertEqual(gefragt, [])
+        await self.c.post("/einrichten", data={"passwort": PW, "wiederholung": PW}, allow_redirects=False)
+        self.assertIsNone((await (await self.c.get("/api/tag")).json())["bildfokus"])
+        self.c.server.app[K_DB].ausfuehren("INSERT INTO merk (name, wert) VALUES (?, '[0.1, 0.2, 0.3, 0.4]')", (bildtag.schluessel(bild),))
+        self.assertEqual((await (await self.c.get("/api/tag")).json())["bildfokus"], [0.1, 0.2, 0.3, 0.4])
+
     def test_jeden_tag_ein_anderes_bis_alle_dran_waren(self):
         import datetime as dt
         from homie import bildtag
