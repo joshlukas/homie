@@ -6,7 +6,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-VERSION = "0.33.0"
+VERSION = "0.34.0"
 PAKET = Path(__file__).resolve().parent
 
 
@@ -33,6 +33,7 @@ class Einstellungen:
     eingang_max: int = 500 * 1024 ** 2        # größte Datei im Eingang
     eingang_frei: int = 5 * 1024 ** 3         # so viel bleibt auf der Platte frei; kleine Texte dürfen bis 1 GB heran
     aufgaben_liste: str = "todo.aufgaben"     # Aufgabenliste in Home Assistant ("" = aus)
+    einkauf_liste: str = "todo.einkaufsliste"     # Einkaufsliste in Home Assistant ("" = aus)
     proxys: tuple = ()          # Netze des eigenen Reverse Proxys: nur deren X-Forwarded-For wird geglaubt (siehe _proxys)
 
     @property
@@ -75,6 +76,7 @@ def laden(umgebung: dict[str, str] | None = None) -> Einstellungen:
         gedaechtnis=u.get("HOMIE_GEDAECHTNIS_URL", "").strip().rstrip("/"),
         eingang_max=int(u.get("HOMIE_EINGANG_MAX_MB", "500")) * 1024 ** 2,
         eingang_frei=int(u.get("HOMIE_EINGANG_FREI_GB", "5")) * 1024 ** 3,
+        einkauf_liste=u.get("HOMIE_EINKAUF_LISTE", "todo.einkaufsliste").strip().lower(),
         aufgaben_liste=u.get("HOMIE_AUFGABEN_LISTE", "todo.aufgaben").strip().lower(),
         proxys=_proxys(u.get("HOMIE_PROXY", "")),
         yamtrack_helfer=u.get("HOMIE_YAMTRACK_URL", "http://127.0.0.1:23751").strip().rstrip("/") if _an(u.get("HOMIE_YAMTRACK_SCHREIBEN"), False) else "",

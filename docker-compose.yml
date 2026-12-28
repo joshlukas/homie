@@ -26,6 +26,7 @@ services:
       HOMIE_EINGANG_MAX_MB: ${HOMIE_EINGANG_MAX_MB:-500}     # größte Datei im Eingang
       HOMIE_EINGANG_FREI_GB: ${HOMIE_EINGANG_FREI_GB:-5}     # so viel Platz bleibt immer frei
       HOMIE_AUFGABEN_LISTE: ${HOMIE_AUFGABEN_LISTE:-todo.aufgaben}   # Aufgabenliste in Home Assistant
+      HOMIE_EINKAUF_LISTE: ${HOMIE_EINKAUF_LISTE:-todo.einkaufsliste}   # Einkaufsliste in Home Assistant
       HOMIE_BILD_GESICHTER: ${HOMIE_BILD_GESICHTER:-1}   # Tagesbild nach Gesichtern ausrichten, wenn Immich auf diesem Rechner läuft
       HOMIE_PROXY: ${HOMIE_PROXY:-}   # Reverse Proxy davor? Seine Adresse oder sein Netz (siehe .env.example)
       TZ: ${TZ:-Europe/Berlin}

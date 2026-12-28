@@ -196,6 +196,8 @@ a.geldkopf:hover { background: var(--kopf); }
 #aufgabe-neu button { min-height: 40px; padding: 8px 18px; border: 0; border-radius: 999px; background: var(--knopf); color: var(--auf-knopf); font: 600 14px var(--body); cursor: pointer; }
 #aufgabe-neu button:disabled { opacity: .5; }
 #aufgabe-neu .err { flex: 1 1 100%; margin: 0; }
+#einkauf { display: flex; justify-content: space-between; margin-top: 6px; padding: 9px 0 8px; border-top: 1px solid color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); font-size: 14.5px; text-decoration: none; }
+#einkauf[hidden] { display: none; } #einkauf b { font-weight: 600; } #einkauf span { color: var(--muted); }
 .zeilen { list-style: none; margin: 0; padding: 0; }
 .zeilen li { display: flex; align-items: center; gap: 13px; padding: 6px 0; border: 0; font-size: 15.5px; line-height: 1.3; }
 .zeilen li > span { min-width: 0; overflow-wrap: anywhere; font-weight: 550; }

@@ -6,6 +6,7 @@ Lesen: /api/finanzen, /api/cospend, /api/gesundheit, /api/profil, /api/claude.
 Abgeben – immer nur auf eine Handlung des Nutzers hin:
   - eine Aufnahme, ein Foto oder eine getippte Notiz (/api/aufnahme),
   - einen Kontoauszug (/api/finanzen/import),
+  - das Foto eines Einkaufszettels zum Vorlesen (/api/einkauf/foto),
   - sein Ja oder Nein zu einem Vorschlag (…/entscheid – das ändert Daten im Assistenten),
   - die Lieferung der Gesundheits-App vom Handy, unverändert durchgereicht (/api/health-webhook).
 Homie speichert nichts davon. Die Funktionen bereiten die Antworten fertig für die Vorlagen auf (Beträge als Text).
@@ -111,6 +112,24 @@ async def aufnahme_senden(basis: str, token: str, ton: bytes, art: str, zeit: st
     except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError) as e:
         # Kam gar keine Verbindung zustande, ist sicher nichts angekommen; bei allem anderen lässt sich das nicht sagen.
         raise AssistentFehler("Der Notiz-Assistent ist gerade nicht erreichbar.", unklar=not isinstance(e, aiohttp.ClientConnectorError)) from e
+
+
+async def zettel_lesen(basis: str, token: str, bild: bytes, art: str) -> list[str]:
+    """Lässt das Foto eines Einkaufszettels vorlesen. Antwort: die Einträge; der Assistent legt dabei nichts ab und bucht nichts."""
+    try:
+        async with aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=False), timeout=aiohttp.ClientTimeout(total=55)) as s:
+            async with s.post(basis.rstrip("/") + "/api/einkauf/foto", data=bild, allow_redirects=False,
+                              headers={"Authorization": f"Bearer {token}", "Content-Type": art}) as r:
+                antwort = _objekt(await r.json(content_type=None))
+                if r.status == 404:
+                    raise AssistentFehler("Der Notiz-Assistent kann noch keine Einkaufszettel lesen.")
+                if r.status != 200 or not antwort.get("ok") or not isinstance(antwort.get("eintraege"), list):
+                    raise AssistentFehler(str(antwort.get("fehler") or f"Fehler {r.status}")[:200])
+                return [" ".join(t.split())[:200] for t in antwort["eintraege"] if isinstance(t, str) and t.strip()][:100]
+    except asyncio.TimeoutError as e:
+        raise AssistentFehler("Das Lesen hat zu lange gedauert. Bitte noch einmal versuchen.") from e
+    except (aiohttp.ClientError, OSError, ValueError) as e:
+        raise AssistentFehler("Der Notiz-Assistent ist gerade nicht erreichbar.") from e
 
 
 async def auszug_senden(basis: str, token: str, inhalt: bytes) -> dict:

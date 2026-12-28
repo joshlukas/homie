@@ -100,6 +100,12 @@ function render(d, nr) {
     if (auf) auf.addEventListener("toggle", () => { agendaOffen = auf.open; });
   });
 
+  teil("Einkaufsliste", () => {
+    const n = d.einkauf_offen || 0, e = $("#einkauf");
+    e.hidden = !n;
+    e.innerHTML = `<b>Einkaufsliste</b><span>${n} offen</span>`;
+  });
+
   teil("Training und Schritte", () => {
     const g = d.gesundheit || {}, hier = iso(new Date()), ampel = (n) => G.ampeln.find((a) => a.bereich === n);
     const kachel = (a, weg, name, zahl, neben, bild) => a ? `<a class="karte kachel ${esc(a.ton)}" href="${weg}"><span>${name}</span><b>${esc(zahl)} <small>${esc(neben)}</small></b>${bild}</a>` : "";

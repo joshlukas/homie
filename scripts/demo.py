@@ -224,7 +224,12 @@ async def nd_stand(request):
     return web.json_response({"quellen": {"notiz": {"eintraege": 64}, "paperless": {"eintraege": 38}, "profil": {"eintraege": 1}}, "zuletzt_eingelesen": zeit(0, 7, 30), "claude": {"frei": True}})
 
 
-NOTIZDIENST = [web.get("/api/eintraege", nd_eintraege), web.get("/api/finanzen", nd_finanzen), web.get("/api/cospend", nd_cospend), web.get("/api/claude", nd_ki),
+async def nd_zettel(request):
+    await request.read()
+    return web.json_response({"ok": True, "eintraege": ["Kirschtomaten", "Kaffee", "Quark light (Magerquark), 500 g", "Limonade 1,5 l, 6er-Pack", "Küchenrolle"]})
+
+
+NOTIZDIENST = [web.post("/api/einkauf/foto", nd_zettel), web.get("/api/eintraege", nd_eintraege), web.get("/api/finanzen", nd_finanzen), web.get("/api/cospend", nd_cospend), web.get("/api/claude", nd_ki),
                web.get("/api/profil", nd_profil), web.get("/api/belege", nd_belege), web.get("/api/gesundheit", nd_gesundheit), web.post("/api/aufnahme", nd_annehmen), web.post("/api/finanzen/import", nd_annehmen),
                web.post("/api/{art}/entscheid", nd_annehmen), web.post("/api/frage", nd_frage), web.get("/api/stand", nd_stand)]
 
@@ -265,9 +270,26 @@ AUFGABEN = [{"uid": "a1", "summary": "Winterreifen-Termin in der Werkstatt ausma
             {"uid": "a3", "summary": "Lampe im Flur tauschen", "status": "needs_action"}]
 
 
+EINKAUF = [{"uid": f"e{i}", "summary": t, "status": "completed" if i > 6 else "needs_action"} for i, t in enumerate(
+    ["Tomaten", "Haferflocken", "2 Gurken", "Kaffee", "Naturjoghurt 500 g", "Spülmittel", "Mineralwasser 1,5 l, 6er-Pack", "Butter", "Zwiebeln", "Backpapier", "Reis", "Zahnpasta"])]
+
+
+async def ha_einkauf(was, d):
+    if was == "get_items":
+        return web.json_response({"service_response": {"todo.einkaufsliste": {"items": EINKAUF}}})
+    if was == "add_item":
+        EINKAUF.append({"uid": uuid.uuid4().hex, "summary": d["item"], "status": "needs_action"})
+    elif was == "update_item":
+        e = next(e for e in EINKAUF if e["uid"] == d["item"])
+        e.update({"status": d.get("status", e["status"]), "summary": d.get("rename", e["summary"])})
+    return web.json_response([])
+
+
 async def ha_aufgaben(request):
     """todo.get_items, add_item und update_item, so weit Homie sie braucht."""
     d, was = await request.json(), request.match_info["was"]
+    if d["entity_id"] == "todo.einkaufsliste":
+        return await ha_einkauf(was, d)
     if was == "get_items":
         return web.json_response({"service_response": {"todo.aufgaben": {"items": [a for a in AUFGABEN if a["status"] in d.get("status", ["needs_action", "completed"])]}}})
     if was == "add_item":

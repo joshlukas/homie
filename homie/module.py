@@ -66,6 +66,10 @@ MODULE: tuple[Modul, ...] = (
         (Bedarf("assistent", "ein Notiz-Assistent (eigener Dienst, mit Gedächtnis)", ("token",)),), farbe="#8e4ec6",
     ),
     Modul(
+        "einkauf", "Einkaufsliste", "Was noch gebraucht wird – im Laden abhaken, auch ohne Empfang.",
+        (Bedarf("homeassistant", "Home Assistant (führt die Liste)", ("token",)),), farbe="#f76b15",
+    ),
+    Modul(
         "gesundheit", "Gesundheit", "Schlaf, Bewegung und Messwerte im Verlauf.",
         (Bedarf("homeassistant", "Home Assistant (mit der Handy-App, die Gesundheitswerte meldet)", ("token",)),), farbe="#e5484d",
     ),

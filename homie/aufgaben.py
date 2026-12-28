@@ -55,13 +55,14 @@ def _kurz(kennung: str) -> str:
     return "#" + hashlib.sha256(kennung.encode()).hexdigest()[:12]
 
 
-class Aufgaben:
-    def __init__(self, db, zugang, liste: str):
-        """zugang: Funktion, die (Adresse, {"token": …}) von Home Assistant liefert oder None."""
-        self.db, self.zugang, self.liste = db, zugang, liste if LISTE.fullmatch(liste) else ""
-        self.sperre = asyncio.Lock()       # es schreibt immer nur einer: sonst könnten zwei Versuche dieselbe Aufgabe eintragen
+class HaListe:
+    """Zugang zu einer To-do-Liste in Home Assistant; gemeinsam genutzt von der Aufgabenliste und der Einkaufsliste (einkauf.py)."""
 
-    # ---------- Home Assistant ----------
+    def __init__(self, zugang, liste: str):
+        """zugang: Funktion, die (Adresse, {"token": …}) von Home Assistant liefert oder None."""
+        self.zugang, self.liste = zugang, liste if LISTE.fullmatch(liste) else ""
+        self.sperre = asyncio.Lock()       # es schreibt immer nur einer: sonst könnten zwei Versuche dasselbe eintragen
+
     def _sitzung(self) -> tuple[aiohttp.ClientSession, str]:
         z = self.zugang()
         if z is None:
@@ -94,6 +95,12 @@ class Aufgaben:
             return [p for p in punkte if isinstance(p, dict)]
         except (KeyError, TypeError):
             raise AufgabenFehler("Home Assistant antwortet unerwartet.") from None
+
+
+class Aufgaben(HaListe):
+    def __init__(self, db, zugang, liste: str):
+        super().__init__(zugang, liste)
+        self.db = db
 
     # ---------- für „Heute“ ----------
     def wartend(self) -> list[dict]:

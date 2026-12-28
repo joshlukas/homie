@@ -104,6 +104,11 @@ CREATE TABLE IF NOT EXISTS aufgabe (            -- neue Aufgaben auf dem Weg in 
     angelegt INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS aufgabe_kennung ON aufgabe(kennung);
+CREATE TABLE IF NOT EXISTS einkauf_schritt (    -- schon ausgeführte Schritte der Einkaufsliste, damit eine Wiederholung nichts überschreibt (siehe einkauf.py)
+    nr TEXT PRIMARY KEY,
+    stand TEXT NOT NULL,
+    zeit INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS ablage (
     name TEXT PRIMARY KEY,             -- z. B. dienst:3:token
     nonce BLOB NOT NULL,

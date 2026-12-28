@@ -1,0 +1,26 @@
+{% extends "basis.html" %}
+{% block titel %}Homie – Einkaufsliste{% endblock %}
+{% block kopf %}<link rel="stylesheet" href="/static/einkauf.css">
+<script src="/static/einkauf.js" data-csrf="{{ csrf }}" id="einkaufskript" defer></script>{% endblock %}
+{% block koerper %}einkauf{% endblock %}
+{% block inhalt %}
+<section class="kopf"><h1>Einkaufsliste</h1></section>
+<form id="dazu" class="dazu" autocomplete="off">
+  <textarea id="dazutext" rows="1" aria-label="Was wird gebraucht?" placeholder="Was fehlt?" enterkeyhint="done"></textarea>
+  <button type="submit">Eintragen</button>
+  {% if foto %}<button type="button" id="foto" class="leise" aria-label="Zettel fotografieren"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.6"/></svg></button>
+  <input id="fotodatei" type="file" accept="image/*" hidden>{% endif %}
+</form>
+<form id="zettel" class="glas zettel" hidden autocomplete="off">
+  <h2>Vom Zettel gelesen</h2>
+  <p class="leiser">Bitte kurz prüfen. Eingetragen wird erst mit dem Knopf unten.</p>
+  <ul id="zettelliste"></ul>
+  <div class="reihe"><button type="button" id="zettelweg" class="leise">Verwerfen</button><button type="submit">Auf die Liste</button></div>
+</form>
+<ul id="offen" class="glas einkaufliste" hidden></ul>
+<p id="leer" class="einkaufleer" hidden>Alles da. Es fehlt nichts.</p>
+<section id="wagenteil" hidden><h2 class="teiltitel">Abgehakt</h2><ul id="wagen" class="einkaufliste blass"></ul></section>
+<details id="frueherteil" class="frueher" hidden><summary></summary><p class="leiser">Antippen setzt es wieder auf die Liste.</p><ul id="frueher" class="einkaufliste blass"></ul></details>
+{# steht fest am Rand: Im Textfluss schöbe jede Meldung die Liste unter dem Finger weg #}
+<div class="einkaufleiste"><p id="hinweis" class="einkaufhinweis" role="status" hidden></p><p id="lage" class="einkauflage" role="status" hidden></p></div>
+{% endblock %}

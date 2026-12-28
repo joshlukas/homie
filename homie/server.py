@@ -19,7 +19,7 @@ import jinja2
 from aiohttp import web
 from yarl import URL
 
-from . import agenten, assistent, aufgaben, ausfuehren, bildtag, dokumente, eingang, gedaechtnis, gesundheit, guide, katalog, lage, meintag, module, plaene, proxmox, verbinden, yamtrack
+from . import agenten, assistent, aufgaben, ausfuehren, bildtag, dokumente, eingang, einkauf, gedaechtnis, gesundheit, guide, katalog, lage, meintag, module, plaene, proxmox, verbinden, yamtrack
 from .ablage import Ablage, AblageFehler
 from .anmeldung import COOKIE, MIN_LAENGE, Anmeldung, passwort_maengel
 from .config import PAKET, VERSION, Einstellungen
@@ -49,6 +49,7 @@ K_LAGE = web.AppKey("lage", lage.Lage)
 K_EINGANG = web.AppKey("eingang", eingang.Eingang)
 K_AUFTRAEGE = web.AppKey("auftraege", set)      # laufende Übergaben aus dem Eingang an den Notiz-Assistenten
 K_AUFGABEN = web.AppKey("aufgaben", aufgaben.Aufgaben)
+K_EINKAUF = web.AppKey("einkauf", einkauf.Einkauf)
 TEILEN_WEG = "/eingang/teilen"
 K_MARKEN = web.AppKey("marken", dict)       # kurzlebige Marken für den Rahmen mit dem eigenen Plan: Marke → gültig bis
 K_BRIEFE = web.AppKey("briefe", dict)       # Bremse für den Briefkasten der Gesundheits-App: Absender → Zeitpunkte
@@ -106,6 +107,8 @@ async def kopfzeilen(request: web.Request, handler):
             antwort.headers["Content-Type"] = "application/manifest+json"
         elif request.path == "/static/sw.js":
             antwort.headers["Service-Worker-Allowed"] = "/eingang"
+        elif request.path == "/static/einkauf-sw.js":
+            antwort.headers["Service-Worker-Allowed"] = "/"
         antwort.headers["Cache-Control"] = "public, max-age=2592000" if request.path.startswith("/static/schrift/") and request.path.endswith(".woff2") else "no-cache"
     elif "Cache-Control" not in antwort.headers:
         antwort.headers["Cache-Control"] = "no-store"
@@ -257,7 +260,7 @@ def _seite(request: web.Request, vorlage: str, status: int = 200, **werte) -> we
     menue = []
     if sitzung is not None:
         stand = module.stand(app[K_DB], app[K_ABLAGE])
-        menue = [s.modul for s in stand if s.aktiv and s.modul.menue]
+        menue = [s.modul for s in stand if s.aktiv and s.modul.menue and (s.modul.id != "einkauf" or app[K_EINKAUF].liste)]
         if request.path.startswith("/blueprint"):
             werte.setdefault("bp_tabs", _blueprint_tabs(app, stand))
             teil = request.path.removeprefix("/blueprint/")
@@ -587,7 +590,7 @@ async def onboarding(request: web.Request, status: int = 200, kartenfehler: dict
         proxmox_da=_zugang(app, "virtualisierung", ("token-id", "token")) is not None,
         plaene=plaene.alle(app[K_DB]), rezepte=plaene.REZEPTE, planfehler=planfehler,
         helfer=agenten.alle(app[K_DB]), neuer_schluessel=neuer_schluessel,
-        module=[s for s in module.stand(app[K_DB], app[K_ABLAGE]) if not s.modul.kern],
+        module=[s for s in module.stand(app[K_DB], app[K_ABLAGE]) if not s.modul.kern and (s.modul.id != "einkauf" or app[K_EINKAUF].liste)],
         docker=await _docker_stand(app),
         erkundung={"laeuft": erk.laeuft, "text": erk.text, "prozent": int(erk.anteil * 100), "fehler": erk.fehler},
         letzte=None if beispiel else letzte(app[K_DB]),
@@ -689,13 +692,13 @@ async def api_tag(request: web.Request) -> web.Response:
     tage = max(1, min(tage, 400))
     # Der Tagesguide vergleicht mit den letzten Wochen; deshalb wird immer mindestens ein Monat geholt,
     # auch wenn die Seite unten nur einen kürzeren Rückblick zeigt.
-    daten, liste = await asyncio.gather(meintag.schnappschuss(
-        _zugang(app, "assistent", ("token",)), _zugang(app, "homeassistant", ("token",)), max(tage, 30), _ich(app), app[K_EINST].yamtrack), app[K_AUFGABEN].stand())
+    daten, liste, offen = await asyncio.gather(meintag.schnappschuss(
+        _zugang(app, "assistent", ("token",)), _zugang(app, "homeassistant", ("token",)), max(tage, 30), _ich(app), app[K_EINST].yamtrack), app[K_AUFGABEN].stand(), app[K_EINKAUF].offen())
     if liste["stand"] == "gestoert":
         daten = {**daten, "fehler": [*daten["fehler"], f"Aufgabenliste nicht lesbar: {liste['grund']}"]}
     daten = {**daten, "aufgabenliste": liste, "termine_erledigt": [z["name"].split(":", 1)[1] for z in app[K_DB].alle("SELECT name FROM merk WHERE name LIKE 'termin:%'")]}
     bild, tag = await _bild_heute(app)
-    return web.json_response({**daten, "tage": tage, "guide": guide.erstellen(daten, dt.datetime.now(zone())), "bild": bildtag.marke(bild, tag) if bild else "",
+    return web.json_response({**daten, "tage": tage, "einkauf_offen": offen, "guide": guide.erstellen(daten, dt.datetime.now(zone())), "bild": bildtag.marke(bild, tag) if bild else "",
                               "bildfokus": _bildfokus(app, bild)},
                              dumps=lambda o: json.dumps(o, ensure_ascii=False))
 
@@ -775,15 +778,68 @@ async def api_aufgabe_neu(request: web.Request) -> web.Response:
     return web.json_response({"ok": True, "wartet": len(liste.wartend())})
 
 
+async def _einkauf_schritte(liste: einkauf.Einkauf, roh, streng: bool = False) -> web.Response:
+    """streng: ein einziger abgelehnter Eintrag genügt für „nicht ok“ – für den Assistenten, der Hinweise nicht anzeigen kann."""
+    json_antwort = lambda d, status=200: web.json_response(d, status=status, dumps=lambda o: json.dumps(o, ensure_ascii=False))
+    if not liste.liste or liste.zugang() is None:
+        return json_antwort({"ok": False, "fehler": "Home Assistant ist nicht verbunden."}, 409)
+    schritte = einkauf.pruefen(roh)
+    if schritte is None:
+        return json_antwort({"ok": False, "fehler": "Ungültige Anfrage."}, 400)
+    try:
+        erg = await liste.ausfuehren(schritte)
+        if erg["abgelehnt"] and streng:
+            return json_antwort({"ok": False, "fehler": "Home Assistant hat nicht angenommen: " + ", ".join(erg["abgelehnt"])[:120]}, 502)
+        return json_antwort({"ok": True, "stand": "da", "grund": "", **erg})
+    except aufgaben.AufgabenFehler as e:
+        return json_antwort({"ok": False, "fehler": str(e)}, 502)
+
+
+async def api_einkauf(request: web.Request) -> web.Response:
+    """Lesen (GET) oder Schritte vom Handy ausführen (POST). „ok“ heißt: Es steht so in Home Assistant."""
+    liste = request.app[K_EINKAUF]
+    if request.method == "POST":
+        try:
+            roh = (await request.json())["schritte"]
+        except (ValueError, KeyError, TypeError):
+            roh = None
+        return await _einkauf_schritte(liste, roh)
+    return web.json_response(await liste.stand(), dumps=lambda o: json.dumps(o, ensure_ascii=False))
+
+
+async def api_einkauf_foto(request: web.Request) -> web.Response:
+    """Foto eines Einkaufszettels: Der Notiz-Assistent liest es vor. Eingetragen wird nichts, das macht erst der Nutzer nach dem Durchsehen."""
+    zugang = _zugang(request.app, "assistent", ("token",))
+    if zugang is None:
+        return web.json_response({"ok": False, "fehler": "Der Notiz-Assistent ist nicht verbunden."}, status=409)
+    if request.content_type not in ("image/jpeg", "image/png", "image/webp"):
+        return web.json_response({"ok": False, "fehler": "Das ist kein Foto (JPEG, PNG oder WebP)."}, status=415)
+    bild = await _roh(request, einkauf.MAX_FOTO)
+    if not bild:
+        return web.json_response({"ok": False, "fehler": "Das Foto ist leer oder zu groß."}, status=413)
+    try:
+        eintraege = await assistent.zettel_lesen(zugang[0], zugang[1]["token"], bild, request.content_type)
+    except assistent.AssistentFehler as e:
+        return web.json_response({"ok": False, "fehler": str(e)}, status=502)
+    return web.json_response({"ok": True, "eintraege": eintraege}, dumps=lambda o: json.dumps(o, ensure_ascii=False))
+
+
 async def api_aufgaben(request: web.Request) -> web.Response:
-    """Eingesprochene Aufgaben vom Notiz-Assistenten. „ok“ heißt: Homie hat sie sicher und kümmert sich um den Rest."""
+    """Eingesprochene Aufgaben vom Notiz-Assistenten. „ok“ heißt: Homie hat sie sicher und kümmert sich um den Rest.
+    Statt „aufgaben“ kann „einkauf“ kommen (Liste aus nr und text; nr ist bei jeder Wiederholung dieselbe): Das geht auf die Einkaufsliste, und „ok“ heißt, dass es dort steht."""
     app, liste = request.app, request.app[K_AUFGABEN]
     if not _ist_assistent(request):
         return web.json_response({"fehler": "nicht angemeldet"}, status=401)
+    try:
+        d = json.loads(await request.read())      # höchstens 64 KB, das begrenzt schon der Server
+    except ValueError:
+        d = None
+    if isinstance(d, dict) and "einkauf" in d:
+        neu = d["einkauf"] if isinstance(d["einkauf"], list) and all(isinstance(e, dict) for e in d["einkauf"]) else []
+        return await _einkauf_schritte(app[K_EINKAUF], [{"art": "neu", "nr": e.get("nr"), "text": e.get("text")} for e in neu], streng=True)
     if not liste.liste or liste.zugang() is None:
         return web.json_response({"ok": False, "fehler": "Homie ist nicht mit Home Assistant verbunden."}, status=409)
     try:
-        d = json.loads(await request.read())      # höchstens 64 KB, das begrenzt schon der Server
         kennung, aufnahme, neu = str(d["kennung"]), str(d["aufnahme"]), d["aufgaben"]
     except (ValueError, KeyError, TypeError):
         return web.json_response({"ok": False, "fehler": "Ungültige Anfrage."}, status=400)
@@ -1369,6 +1425,8 @@ async def modulseite(request: web.Request) -> web.Response:
         if s.modul.id == kennung and s.aktiv and not s.modul.kern:
             if s.modul.ziel:      # gehört zu einem anderen Menüpunkt (Netz, Assistent → Blueprint)
                 raise web.HTTPSeeOther(s.modul.ziel)
+            if kennung == "einkauf" and request.app[K_EINKAUF].liste:
+                return _seite(request, "einkauf.html", modul=s.modul, foto=_zugang(request.app, "assistent", ("token",)) is not None)
             if kennung == "dokumente":
                 return await _seite_dokumente(request, s.modul)
             if kennung == "tag":
@@ -1497,6 +1555,7 @@ def app_bauen(einst: Einstellungen, erkundung_ziele: list[str] | None = None, er
     app.cleanup_ctx.append(_eingang_betreuen)
     app[K_AUFGABEN] = aufgaben.Aufgaben(db, lambda: _zugang(app, "homeassistant", ("token",)), einst.aufgaben_liste)
     app.cleanup_ctx.append(_aufgaben_nachtragen)
+    app[K_EINKAUF] = einkauf.Einkauf(db, lambda: _zugang(app, "homeassistant", ("token",)), einst.einkauf_liste)
     app.cleanup_ctx.append(_bilder_vorbereiten)
     plaene.unterbrochene_markieren(db)
     app[K_JINJA] = jinja2.Environment(
@@ -1534,6 +1593,8 @@ def app_bauen(einst: Einstellungen, erkundung_ziele: list[str] | None = None, er
         web.post(YAMTRACK_WEG, api_yamtrack),
         web.post(AUFGABEN_WEG, api_aufgaben),
         web.post("/api/tag/aufgabe", api_aufgabe_neu),
+        web.get("/api/einkauf", api_einkauf), web.post("/api/einkauf", api_einkauf),
+        web.post("/api/einkauf/foto", api_einkauf_foto),
         web.post("/m/finanzen/import", finanzen_import),
         web.get("/api/dokumente", api_dokumente),
         web.get("/api/dokumente/suche", api_dokumente_suche),
