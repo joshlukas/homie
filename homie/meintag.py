@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import os
+import re
 import sqlite3
 import time
 from urllib.parse import quote, urlencode
@@ -89,10 +90,11 @@ async def _kalender(s, ha: _Quelle, tz, voraus: int = 14) -> dict | None:
     spanne = urlencode({"start": start.isoformat(), "end": (start + dt.timedelta(days=voraus)).isoformat()})
     termine = []
     for k in await ha.holen(s, "/api/calendars") or []:
+        abfall = bool(re.search(r"abfall|müll|muell", f"{k.get('name')} {k['entity_id']}".lower()))
         for t in await ha.holen(s, f"/api/calendars/{quote(k['entity_id'])}?{spanne}") or []:
             a, e = t.get("start", {}), t.get("end", {})
             termine.append({"titel": t.get("summary") or "(ohne Titel)", "ort": t.get("location") or "",
-                            "ganztags": "date" in a, "beginn": a.get("dateTime") or a.get("date"), "ende": e.get("dateTime") or e.get("date")})
+                            "ganztags": "date" in a, "abfall": abfall, "beginn": a.get("dateTime") or a.get("date"), "ende": e.get("dateTime") or e.get("date")})
     termine.sort(key=lambda t: t["beginn"] or "")
     return {"termine": termine}
 

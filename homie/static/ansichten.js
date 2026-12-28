@@ -21,10 +21,12 @@ function notizen(d) {
   const artFarbe = {essen: "var(--lime)", einkauf: "var(--teal)", sport: "var(--good)", medien: "var(--pink)", ueberlegung: "var(--accent)", notiz: "var(--sky)", befinden: "var(--warn)", erinnerung: "var(--warn)", frage: "var(--teal)", fuer_claude: "var(--bad)", aufgabe: "var(--accent)", einkaufsliste: "var(--teal)", termin: "var(--sky)"};
   const feed = E.filter((e) => artName[e.typ]).sort((a, b) => (b.zeit || "").localeCompare(a.zeit || ""));
   const zusatz = (e) => { const x = e.daten || {}, t = [];
-    if (x.betrag_eur != null) t.push(eur(x.betrag_eur));
+    // Kontostände von Bildschirmfotos sind keine Ausgabe: Was der Assistent nicht gebucht hat, steht nur mit seiner Begründung da
+    if (x.betrag_eur != null && !/^nicht eingetragen/.test(x.cospend || "")) t.push(eur(x.betrag_eur));
     if (x.dauer_min) t.push(x.dauer_min + " min");
     if (x.distanz_km) t.push(x.distanz_km + " km");
-    if (x.faellig) t.push("bis " + fmtDay(x.faellig));
+    if (e.typ === "aufgabe" && (x.erledigt || x.verworfen)) t.push(x.erledigt ? "erledigt" : "verworfen");
+    else if (x.faellig) t.push("bis " + fmtDay(x.faellig));
     if (x.datum && e.typ === "termin") t.push(fmtDay(x.datum) + (x.uhrzeit ? " " + x.uhrzeit : ""));
     if (e.typ === "fuer_claude") t.push(x.status || "offen");
     const lang = x.antwort ? `<details class="rest"><summary>Antwort${x.modell ? " von " + esc(x.modell) : ""}</summary><p>${esc(x.antwort)}</p></details>` : "";
@@ -33,8 +35,7 @@ function notizen(d) {
   if (feed.length) {
     const tage = [];
     feed.forEach((e) => { const l = tage[tage.length - 1]; if (l && l.tag === e.tag) l.e.push(e); else tage.push({tag: e.tag, e: [e]}); });
-    const geld = feed.filter((e) => e.typ === "essen" || e.typ === "einkauf").reduce((s, e) => s + ((e.daten || {}).betrag_eur || 0), 0);
-    notiertK.push(`<article class="card wide" style="--c:var(--accent)"><h2><i></i>Notiert<em>${feed.length} Einträge${geld ? " · " + eur(geld) + " eingesprochene Ausgaben" : ""}</em></h2>${tage.map((t) =>
+    notiertK.push(`<article class="card wide" style="--c:var(--accent)"><h2><i></i>Notiert<em>${feed.length} ${feed.length === 1 ? "Notiz" : "Notizen"}</em></h2>${tage.map((t) =>
       `<h3 class="atag">${esc(tagName(t.tag))}</h3><ul class="feed">${t.e.map((e) => `<li style="--t:${artFarbe[e.typ]}"><em>${artName[e.typ]}</em><span>${esc(e.text)}${zusatz(e)}</span></li>`).join("")}</ul>`).join("")}</article>`);
   }
   const aufnahmen = E.filter((e) => e.typ === "aufnahme");

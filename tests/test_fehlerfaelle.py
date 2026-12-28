@@ -156,6 +156,31 @@ class FreiBisMonatsende(unittest.TestCase):
         self.assertEqual([h["ton"] for h in g["wichtig"]], ["kritisch"])
 
 
+class Muellabfuhr(unittest.TestCase):
+    T = staticmethod(lambda tag, titel, **mehr: {"titel": titel, "ganztags": True, "beginn": f"2027-03-{tag}", "ende": f"2027-03-{tag + 1}", "ort": "", "abfall": True, **mehr})
+
+    def agenda(self, tag, *termine):
+        from homie import guide
+        g = guide.erstellen({"kalender": {"termine": list(termine)}}, dt.datetime(2027, 3, tag, 18, 0, tzinfo=zone()))
+        return [(a["tag"][-2:], a["titel"], a["zusatz"]) for a in g["agenda"]]
+
+    def test_am_vortag_oben_und_mehrere_in_einer_zeile(self):
+        T = self.T
+        alle = (T(23, "Gelber Sack"), T(23, "Papiertonne"), T(24, "Restmülltonne"), T(23, "Sperrmüllanmeldung"),
+                {"titel": "Zahnarzt", "ganztags": False, "beginn": "2027-03-22T19:00:00+01:00", "ende": "2027-03-22T20:00:00+01:00", "ort": ""})
+        self.assertEqual(self.agenda(22, *alle), [("22", "Gelber Sack und Papiertonne rausstellen", "Abholung morgen"), ("22", "Zahnarzt", ""),
+                                                  ("23", "Sperrmüllanmeldung", ""), ("24", "Restmülltonne", "Abholung")])
+        self.assertEqual(self.agenda(23, *alle[:3])[:2], [("23", "Gelber Sack und Papiertonne", "Abholung"), ("23", "Restmülltonne rausstellen", "Abholung morgen")])
+
+    def test_nur_aus_dem_abfallkalender(self):
+        self.assertEqual(self.agenda(22, self.T(23, "Schlafsack kaufen", abfall=False)), [("23", "Schlafsack kaufen", "")])
+
+    def test_drei_tonnen_doppelte_und_ohne_titel(self):
+        T = self.T
+        self.assertEqual(self.agenda(22, T(23, "Biotonne"), T(23, "Biotonne"), T(23, "Papiertonne"), T(23, "Restmülltonne"), T(25, None)),
+                         [("22", "Biotonne, Papiertonne und Restmülltonne rausstellen", "Abholung morgen"), ("25", "(ohne Titel)", "")])
+
+
 class KartenAbrechnung(unittest.TestCase):
     def test_nur_faellige_abrechnung_und_kaeufe_dieses_monats(self):
         me = {**ME, "karte_abrechnung": {"jetzt": 400.0, "tag": 8, "monat": 21.5, "naechster": 190.9, "bezahlt": False}}

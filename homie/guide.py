@@ -83,6 +83,7 @@ class _Guide:
         heute, bis = self.heute, self.heute + dt.timedelta(days=VORAUS)
         kal = self.d.get("kalender")
         je_tag: dict[dt.date, list[dict]] = {}
+        tonnen: dict[dt.date, list[str]] = {}
         for t in (kal or {}).get("termine") or []:
             tag = _datum(t.get("beginn"))
             if tag is None or tag > bis:
@@ -95,9 +96,18 @@ class _Guide:
                     self.agenda.append({"tag": heute.isoformat(), "wann": "", "titel": t.get("titel") or "(ohne Titel)", "art": "termin",
                                         "zusatz": " · ".join(x for x in ("bis heute" if letzter == heute else f"bis {letzter.day}.{letzter.month}.", t.get("ort")) if x)})
                 continue
+            if t.get("abfall") and re.search(r"tonne|sack|säcke", (t.get("titel") or "").lower()):
+                if t["titel"] not in tonnen.setdefault(tag, []):
+                    tonnen[tag].append(t["titel"])
+                continue
             uhr = "" if t.get("ganztags") else str(t.get("beginn"))[11:16]
             je_tag.setdefault(tag, []).append(t)
             self.agenda.append({"tag": tag.isoformat(), "wann": uhr, "titel": t.get("titel") or "(ohne Titel)", "art": "termin", "zusatz": t.get("ort") or ""})
+        # Müllabfuhr: alle Tonnen eines Tages in einer Zeile. Am Vortag steht sie oben unter „heute“, denn da müssen sie raus.
+        for tag, namen in tonnen.items():
+            morgen, zeile = tag == heute + dt.timedelta(days=1), " und ".join([x for x in (", ".join(namen[:-1]), namen[-1]) if x])
+            self.agenda.append({"tag": (heute if morgen else tag).isoformat(), "wann": "", "titel": zeile + (" rausstellen" if morgen else ""), "art": "termin",
+                                "zusatz": "Abholung morgen" if morgen else "Abholung", "vorn": morgen or tag == heute})
         self.termine_je_tag = je_tag
         if kal is not None:
             for tag, wort in ((heute, "Heute"), (heute + dt.timedelta(days=1), "Morgen")):
@@ -387,7 +397,7 @@ class _Guide:
                 continue          # unerwartete Form einer Quelle: diese eine Regelgruppe schweigt, der Rest bleibt
         reihenfolge = ("Heute", "Geld", "Körper", "Veränderung", "Offen", "Tipp")
         self.hinweise.sort(key=lambda h: (h["ton"] != "kritisch", reihenfolge.index(h["bereich"]) if h["bereich"] in reihenfolge else 9))   # sonst in der Reihenfolge der Regeln
-        self.agenda.sort(key=lambda a: (a["tag"] == "", a["tag"], not a.get("dringend"), a["wann"] or "99"))
+        self.agenda.sort(key=lambda a: (a["tag"] == "", a["tag"], not a.get("vorn"), not a.get("dringend"), a["wann"] or "99"))
         # „Heute“ zeigt nur, was Aufmerksamkeit braucht. Körper steht dort als eine Zeile, Veränderungen und Tipps sind kein Alarm.
         wichtig = [h for h in self.hinweise if h["ton"] in ("kritisch", "achtung") and h["bereich"] in ("Heute", "Geld", "Offen")]
         return {"geld": self.kontingent, "termin_fragen": self.termin_fragen, "aufgaben_fragen": self.aufgaben_fragen, "wichtig": wichtig[:3], "ampeln": self.ampeln,

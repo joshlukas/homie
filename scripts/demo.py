@@ -76,6 +76,8 @@ def _eintraege():
         (3, 21, 0, "fuer_claude", "Vergleiche drei leise NAS-Festplatten mit 8 TB.", {"grund": "Recherche", "status": "beantwortet", "modell": "Sonnet",
                                    "antwort": "Drei passende Modelle mit Lautstärke und Preis stehen in der Tagesnotiz; am leisesten ist die mit 5400 Umdrehungen."}),
         (3, 12, 40, "essen", "Mittag beim Italiener, Pasta und Wasser.", {"titel": "Trattoria", "betrag_eur": 14.5, "cospend": "eingetragen: Trattoria 14,50 €, Restaurant"}),
+        (4, 20, 10, "einkauf", "Bildschirmfoto vom Konto", {"titel": "Konto", "betrag_eur": 1234.56, "cospend": "nicht eingetragen – Bildschirmfoto eines Kontos, keine Ausgabe"}),
+        (4, 9, 0, "aufgabe", "Paket zur Post bringen", {"faellig": tag(2), "erledigt": tag(3)}),
         (4, 17, 20, "sport", "Eine Stunde Schwimmen", {"titel": "Schwimmen", "dauer_min": 60, "training_tag": tag(4)}),
         (5, 10, 0, "frage", "Wie lange hält sich gekochter Reis im Kühlschrank?", {"antwort": "Etwa ein bis zwei Tage, luftdicht verschlossen."}),
     ]
@@ -255,10 +257,12 @@ async def ha_verlauf(request):
 
 
 async def ha_kalender(request):
-    return web.json_response([{"entity_id": "calendar.familie", "name": "Familie"}])
+    return web.json_response([{"entity_id": "calendar.familie", "name": "Familie"}, {"entity_id": "calendar.abfall", "name": "Abfall"}])
 
 
 async def ha_termine(request):
+    if request.match_info["k"] == "calendar.abfall":
+        return web.json_response([{"summary": s, "location": "", "start": {"date": tag(-n)}, "end": {"date": tag(-n - 1)}} for n, s in ((1, "Gelber Sack"), (1, "Papiertonne"), (3, "Restmülltonne"))])
     t = lambda n, h, m, dauer, titel, ort="": {"summary": titel, "location": ort, "start": {"dateTime": f"{tag(-n)}T{h:02d}:{m:02d}:00+01:00"},
                                              "end": {"dateTime": f"{tag(-n)}T{(h + dauer):02d}:{m:02d}:00+01:00"}}
     return web.json_response([t(0, 19, 0, 2, "Kochabend mit Sam"), t(1, 8, 30, 1, "Zahnarzt", "Praxis am Markt"), t(3, 18, 0, 3, "Mias Geburtstag", "Gartenlokal"),
