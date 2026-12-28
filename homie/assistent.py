@@ -244,7 +244,7 @@ async def finanzen(basis: str, token: str) -> dict:
         "offen": [{"wer": p.get("wer", ""), "betrag": _euro(abs(p.get("offen", 0)), 0), "tag": p.get("tag")}
                   for p in prognose.get("posten", []) if p.get("offen")],
         "abos": [{"wer": a.get("wer", ""), "betrag": _euro(_betrag(a.get("betrag", a.get("je_monat")))),
-                  "takt": "Jahr" if a.get("takt") == "jahr" else "Monat", "neben": str(a.get("neben") or "")} for a in roh.get("abos", [])],
+                  "takt": {"jahr": "Jahr", "vierteljahr": "Vierteljahr"}.get(a.get("takt"), "Monat"), "neben": str(a.get("neben") or "")} for a in roh.get("abos", [])],
         "letzte": [{"tag": _datum(u.get("tag"))[:-4], "wer": u.get("wer", ""), "zweck": u.get("zweck", ""), "konto": u.get("konto", ""),
                     "betrag": _euro(u.get("betrag")), "minus": (u.get("betrag") or 0) < 0} for u in roh.get("letzte", [])],
     }
