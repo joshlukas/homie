@@ -190,7 +190,7 @@ def _monatsende(prognose, heute: dt.date | None = None) -> dict | None:
                         "posten": [z for z in zeilen if z["art"] == "rein"]})
     je_tag = max(me["frei"], 0) / ((me.get("rest_tage") or 0) + 1)      # rest_tage zählt ab morgen, heute gehört dazu
     return {"zeilen": zeilen, "gruppen": gruppen, "je_tag": _euro(je_tag, 0), "frei": _euro(me["frei"], 0), "frei_minus": me["frei"] < 0,
-            "ueblich": _euro(me["ueblich_rest"], 0), "rest_tage": me.get("rest_tage"), "monate": me.get("grundlage_monate"),
+            "monate": me.get("grundlage_monate"),
             "uebrig": _euro(me["uebrig"], 0), "uebrig_minus": me["uebrig"] < 0}
 
 
@@ -222,7 +222,7 @@ async def finanzen(basis: str, token: str) -> dict:
             name = MONATE[int(kennung[5:7]) - 1]
         except (ValueError, IndexError):
             name = kennung
-        monate.append({"name": name, "ein": _euro(m.get("ein"), 0), "aus": _euro(abs(aus), 0), "netto": _euro(m.get("netto"), 0),
+        monate.append({"name": name, "netto": _euro(m.get("netto"), 0),
                        "minus": netto < 0, "anteil_ein": int(100 * abs(ein) / hoch), "anteil_aus": int(100 * abs(aus) / hoch)})
     return {
         "geteilt": teilen,
@@ -244,8 +244,8 @@ async def finanzen(basis: str, token: str) -> dict:
         "offen": [{"wer": p.get("wer", ""), "betrag": _euro(abs(p.get("offen", 0)), 0), "tag": p.get("tag")}
                   for p in prognose.get("posten", []) if p.get("offen")],
         "abos": [{"wer": a.get("wer", ""), "betrag": _euro(_betrag(a.get("betrag", a.get("je_monat")))),
-                  "takt": {"jahr": "Jahr", "vierteljahr": "Vierteljahr"}.get(a.get("takt"), "Monat"), "neben": str(a.get("neben") or "")} for a in roh.get("abos", [])],
-        "letzte": [{"tag": _datum(u.get("tag"))[:-4], "wer": u.get("wer", ""), "zweck": u.get("zweck", ""), "konto": u.get("konto", ""),
+                  "takt": {"jahr": "Jahr", "vierteljahr": "Vierteljahr", "4wochen": "4 Wochen", "woche": "Woche"}.get(a.get("takt"), "Monat"), "neben": str(a.get("neben") or "")} for a in roh.get("abos", [])],
+        "letzte": [{"tag": _datum(u.get("tag"))[:-4], "wer": u.get("wer", ""), "zweck": u.get("zweck", ""),
                     "betrag": _euro(u.get("betrag")), "minus": (u.get("betrag") or 0) < 0} for u in roh.get("letzte", [])],
     }
 
@@ -277,7 +277,7 @@ async def gesundheit(basis: str, token: str, tage: int = 30) -> dict | None:
                   "woche": t.weekday() == 0} for t, s in zip(reihe, schritte)],
         "schnitt": deutsch(sum(mit) / len(mit), 0) if mit else "–", "spanne": tage, "stand": _datum(roh.get("stand")),
         "training": [{
-            "tag": _tag_text(t.get("tag", ""), heute), "titel": t.get("titel") or t.get("art") or "Training", "art": t.get("art", ""),
+            "tag": _tag_text(t.get("tag", ""), heute), "titel": t.get("titel") or t.get("art") or "Training",
             "dauer": f"{t['dauer_min']} Min." if t.get("dauer_min") else "",
             "strecke": f"{deutsch(t['distanz_m'] / 1000, 1)} km" if t.get("distanz_m") else "",
             "geschaetzt": t.get("quelle") in ("notiz", "erkannt"),
@@ -298,7 +298,6 @@ async def geteilt(basis: str, token: str) -> dict | None:
     arten = sorted((zeitraum.get("nach_kategorie") or {}).items(), key=lambda x: -x[1])
     hoch = max([b for _, b in arten] or [1]) or 1
     return {
-        "projekt": roh.get("projekt", ""),
         "salden": [{"wer": wer, "betrag": _euro(b), "minus": isinstance(b, (int, float)) and b < 0} for wer, b in (roh.get("saldo") or {}).items()],
         "summe": _euro(zeitraum.get("summe"), 0), "anzahl": zeitraum.get("anzahl") or 0,
         "arten": [{"name": n, "betrag": _euro(b, 0), "anteil": int(100 * b / hoch)} for n, b in arten],

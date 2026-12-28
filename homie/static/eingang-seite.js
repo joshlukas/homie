@@ -62,7 +62,12 @@ form.addEventListener("submit", async (ev) => {
   if (z === "notiz" && new Blob([text.trim()]).size > 20000) return sage("Die Notiz ist zu lang (höchstens etwa 20.000 Zeichen). Du kannst sie nur ablegen oder teilen.", "warn");
   k.disabled = true;
   try {
-    if (z === "auszug") { const m = []; while (gewaehlt.length) { m.push(await auszug(gewaehlt[0])); gewaehlt.shift(); } sage(m.join(" "), "gut"); }
+    if (z === "auszug") {
+      const m = [];
+      // Während des Einlesens lässt sich die Auswahl ändern: genau die gesendete Datei herausnehmen und die Liste mit ihren Nummern neu zeichnen.
+      while (gewaehlt.length) { const d = gewaehlt[0]; m.push(await auszug(d)); gewaehlt = gewaehlt.filter((x) => x !== d); pruefen(); }
+      sage(m.join(" "), "gut");
+    }
     else {
       const dateien = gewaehlt, l = dateien.map((d) => EingangLager.datei(d, "auswahl", z));
       if (text.trim()) l.push(EingangLager.text(text, "einfuegen", z));
@@ -189,6 +194,7 @@ async function laden(mehr = false) {
     let neu = null;
     do {
       const vor = neu ? neu.eintraege[neu.eintraege.length - 1].nr : 0, r = await fetch(`/api/eingang?vor=${vor}${korb ? "&papierkorb=1" : ""}`);
+      if (r.status === 401 && nr === laden.nr) { clearTimeout(laden.uhr); zeichnen(); sage("Bitte neu anmelden (Seite neu laden).", "schlecht"); return; }      // nicht alle drei Sekunden vergeblich weiterfragen
       if (!r.ok) { neu = null; break; }
       const j = await r.json();
       neu = neu ? {...j, eintraege: [...neu.eintraege, ...j.eintraege]} : j;

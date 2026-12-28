@@ -6,10 +6,7 @@ const fmtDay = (iso) => new Date(iso + "T12:00").toLocaleDateString("de-DE", {we
 const fmtTime = (iso) => new Date(iso).toLocaleString("de-DE", {weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"});
 const eur = (n) => n.toLocaleString("de-DE", {style: "currency", currency: "EUR"});
 const today = () => new Date().toLocaleDateString("sv-SE");
-function card(title, color, rows, opts = {}) {
-  const body = rows.length ? `<ul>${rows.join("")}</ul>` : `<p class="empty">${esc(opts.empty || "Nichts im gewählten Zeitraum.")}</p>`;
-  return `<article class="card${opts.wide ? " wide" : ""}${opts.cls ? " " + opts.cls : ""}" style="--c:${color}"><h2><i></i>${esc(title)}${opts.note ? `<em>${esc(opts.note)}</em>` : ""}</h2>${opts.extra || ""}${body}</article>`;
-}
+const card = (title, color, rows) => `<article class="card wide" style="--c:${color}"><h2><i></i>${esc(title)}</h2><ul>${rows.join("")}</ul></article>`;
 const ziel = $("#ansicht"), art = ziel.dataset.ansicht;
 let tage = 7;
 try { tage = Number(localStorage.getItem("homie.notizen.tage")) || 7; } catch (e) {}
@@ -42,8 +39,7 @@ function notizen(d) {
   }
   const aufnahmen = E.filter((e) => e.typ === "aufnahme");
   if (aufnahmen.length) notiertK.push(card("Aufnahmen im Wortlaut", "var(--faint)", aufnahmen.map((e) =>
-    `<li>${esc(e.text)}<small>${fmtTime(e.zeit)} · ${e.daten.foto ? "Foto" : Math.floor((e.daten.sekunden || 0) / 60) + ":" + String((e.daten.sekunden || 0) % 60).padStart(2, "0") + " min"}${e.daten.privat ? " · privat" : ""}</small><details><summary>${e.daten.foto ? "Bildbeschreibung" : "Wortlaut"}</summary><p>${esc(e.daten.wortlaut)}</p></details></li>`),
-    {wide: true}));
+    `<li>${esc(e.text)}<small>${fmtTime(e.zeit)} · ${e.daten.foto ? "Foto" : Math.floor((e.daten.sekunden || 0) / 60) + ":" + String((e.daten.sekunden || 0) % 60).padStart(2, "0") + " min"}${e.daten.privat ? " · privat" : ""}</small><details><summary>${e.daten.foto ? "Bildbeschreibung" : "Wortlaut"}</summary><p>${esc(e.daten.wortlaut)}</p></details></li>`)));
   ziel.innerHTML = notiertK.join("") || `<p class="empty">Nichts notiert in diesem Zeitraum.</p>`;
 }
 
@@ -77,13 +73,19 @@ function training(d) {
   trainingZeichnen();
 }
 
+let lauf = 0;                             // Nummer des jüngsten Abrufs: Nur er darf zeichnen, sonst stünden die 90 Tage unter dem Knopf „7 Tage“
 async function laden() {
+  const nr = ++lauf;
   document.querySelectorAll(".seg button").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.d) === tage)));
   try {
     const r = await fetch("/api/tag?tage=" + (art === "notizen" ? tage : 30), {cache: "no-store"});
-    if (r.redirected || !(r.headers.get("Content-Type") || "").includes("json")) { location.reload(); return; }      // Anmeldung abgelaufen
-    ({notizen, gesehen, training})[art](await r.json());
+    if (nr !== lauf) return;
+    if (r.status !== 401 && !r.ok) throw new Error("Homie antwortet mit Fehler " + r.status);
+    if (r.status === 401 || r.redirected || !(r.headers.get("Content-Type") || "").includes("json")) { location.reload(); return; }      // Anmeldung abgelaufen
+    const d = await r.json();
+    if (nr === lauf) ({notizen, gesehen, training})[art](d);
   } catch (e) {
+    if (nr !== lauf) return;
     console.error(e);
     ziel.innerHTML = `<p class="err">Das kann gerade nicht angezeigt werden: ${esc(e.message)}</p>`;
   }

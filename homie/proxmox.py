@@ -50,7 +50,7 @@ def aufbereiten(roh: list[dict]) -> dict:
     } for x in roh if x.get("type") == "node"]
     gaeste = [{
         "vmid": x.get("vmid"), "name": x.get("name") or f"Nr. {x.get('vmid')}", "art": "VM" if x.get("type") == "qemu" else "Container",
-        "an": x.get("status") == "running", "kerne": x.get("maxcpu") or 0, "ram": _gb(x.get("maxmem")), "platte": _gb(x.get("maxdisk")),
+        "an": x.get("status") == "running", "kerne": x.get("maxcpu") or 0, "ram": _gb(x.get("maxmem")),
         "knoten": x.get("node", ""),
     } for x in roh if x.get("type") in ("qemu", "lxc") and not x.get("template")]
     return {"knoten": sorted(knoten, key=lambda k: k["name"]), "gaeste": sorted(gaeste, key=lambda g: g["vmid"] or 0)}

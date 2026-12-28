@@ -9,6 +9,8 @@ Plan in ausfuehren.py.
 """
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import re
 import time
@@ -77,6 +79,15 @@ def _parameter(r: Rezept, eingabe: dict) -> dict:
     return werte
 
 
+def fingerabdruck(schluessel: str) -> str:
+    """So, wie ihn „ssh-keygen -lf“ nennt – zum Vergleichen vor dem Bestätigen. Leer, wenn der Schlüssel keiner ist."""
+    try:
+        roh = base64.b64decode(schluessel.split()[1], validate=True)
+    except (IndexError, ValueError):
+        return ""
+    return "SHA256:" + base64.b64encode(hashlib.sha256(roh).digest()).decode().rstrip("=")
+
+
 async def entwerfen(db: Datenbank, zugang: tuple[str, dict[str, str]], kennung: str, eingabe: dict, von: str) -> int:
     """Liest den Rechner, prüft, schreibt den Plan auf. Ändert an Proxmox nichts."""
     r = rezept(kennung)
@@ -139,7 +150,7 @@ async def entwerfen(db: Datenbank, zugang: tuple[str, dict[str, str]], kennung: 
                "scheiben": next((sp["storage"] for sp in speicher if kann(sp, "iso")), "")}
     technik["rechte_fehlen"] = rechte_fehlen(rechte, technik)
     if p.get("ssh_schluessel"):
-        schritte[2] += " Zusätzlich wird dein eigener öffentlicher Schlüssel hinterlegt, damit du selbst auf die VM kommst."
+        schritte[2] += " Zusätzlich wird der öffentliche Schlüssel hinterlegt, der unter diesen Schritten steht. Wer den privaten Teil dazu hat, kommt auf die VM."
     jetzt = int(time.time())
     c = db.ausfuehren(
         "INSERT INTO plan (rezept, titel, parameter, inhalt, zustand, von, angelegt, geaendert) VALUES (?,?,?,?,'entwurf',?,?,?)",

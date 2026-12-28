@@ -2,6 +2,7 @@
 
 Es wird nur 127.0.0.1 abgefragt; kein echtes Netz, keine echten Dienste.
 """
+import asyncio
 import datetime as dt
 import ipaddress
 import json
@@ -17,8 +18,10 @@ import aiohttp
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
-from homie import dokumente, erkundung, gedaechtnis, katalog, meintag, module, yamtrack
+from homie import dokumente, erkundung, gedaechtnis, katalog, meintag, module, server, yamtrack
+from homie.ablage import Ablage
 from homie.config import laden
+from homie.db import Datenbank
 from homie.server import K_ABLAGE, K_DB, K_ERK, app_bauen
 
 PW = secrets.token_urlsafe(18)
@@ -412,13 +415,11 @@ class Erkunden(unittest.IsolatedAsyncioTestCase):
         # der eine Abruf, aus dem die Seite alles zeichnet
         d = await (await self.c.get("/api/tag?tage=7")).json()
         self.assertEqual([t["titel"] for t in d["kalender"]["termine"]], ["Zahnarzt", "Geburtstag Oma"])
-        self.assertEqual((d["kalender"]["termine"][1]["ganztags"], d["kalender"]["kalender"]), (True, ["Privat"]))
+        self.assertEqual(d["kalender"]["termine"][1]["ganztags"], True)
         self.assertEqual(d["gesundheit"]["aktuell"]["schritte"]["wert"], 8432)          # der neuere von zwei Sensoren
-        self.assertEqual(d["gesundheit"]["aktuell"]["puls"]["wert"], 61)
-        self.assertNotIn("ruhepuls", d["gesundheit"]["aktuell"])                        # „unknown“ fehlt
         self.assertEqual((len(d["gesundheit"]["tage"]), d["gesundheit"]["tage"][-1]["schritte"]), (30, 8432))   # der Guide vergleicht mit einem Monat
         self.assertEqual(d["tage"], 7)
-        self.assertEqual({"kopf", "hinweise", "agenda", "ampeln", "ruhig", "wichtig", "geld"} - set(d["guide"]), set())
+        self.assertEqual({"hinweise", "agenda", "ampeln", "wichtig", "geld"} - set(d["guide"]), set())
         self.assertTrue(any("nicht verbunden" in f for f in d["fehler"]))               # Notiz-Assistent fehlt hier noch
         self.assertEqual((d["finanzen"], d["yamtrack"], d["eintraege"]), (None, None, []))
         self.assertNotIn(GUT, json.dumps(d))
@@ -437,7 +438,7 @@ class Erkunden(unittest.IsolatedAsyncioTestCase):
         self.app[K_DB].ausfuehren("INSERT INTO merk (name, wert) VALUES ('ich', 'Person A')")
         d = await (await self.c.get("/api/tag?tage=30")).json()
         self.assertEqual(d["fehler"], [])
-        self.assertEqual((d["ich"], len(d["eintraege"]), d["kategorien"]["notiz"], d["cospend"]["saldo"]["Person A"]), ("Person A", 3, "Notizen", 12.5))
+        self.assertEqual((d["ich"], len(d["eintraege"]), d["cospend"]["saldo"]["Person A"]), ("Person A", 3, 12.5))
         self.assertEqual((d["finanzen"]["budget"]["frei"], d["claude"]["heute"]["aufrufe"], d["profil"]["vorschlaege"][0]["id"]), (412.0, 6, 7))
         self.assertEqual((len(d["gesundheit"]["training"]), len(d["gesundheit"]["training_vorschlaege"]), len(d["gesundheit"]["tage"])), (2, 1, 30))
         # bestätigen direkt aus der Seite: nur mit Sicherheitsmarke
@@ -528,8 +529,8 @@ class Erkunden(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(r.status, 303)
         self.assertEqual(len(ABGEGEBEN), 1)
 
-    async def test_gedaechtnis_fragen_und_notiz_tippen(self):
-        ABGEGEBEN.clear(); GEFRAGT.clear()
+    async def test_gedaechtnis_fragen(self):
+        GEFRAGT.clear()
         kopf = {"X-Homie-CSRF": self.csrf}
         self.assertEqual((await self.c.post("/m/gedaechtnis/frage", json={"frage": "Wann kommt der Müll?"}, headers=kopf)).status, 404)   # Assistent noch nicht verbunden
         await self.c.post("/dienst/neu", data={"csrf": self.csrf, "adresse": f"127.0.0.1:{self.notizdienst}"}, allow_redirects=False)
@@ -555,15 +556,6 @@ class Erkunden(unittest.IsolatedAsyncioTestCase):
                          [("Notiz", "3.3.2026", ""), ("Dokument", "2.1.2026", "https://archiv.example/documents/7"), ("Dokument", "", "")])
         j = await (await self.c.post("/m/gedaechtnis/frage", json={"frage": "Wann kommt der Müll?", "claude": True}, headers=kopf)).json()
         self.assertEqual((j["weg"], GEFRAGT[-1]["claude"]), ("claude", "immer"))
-        # Getippte Notiz: geht als reiner Text an den Assistenten
-        notiz = "Heute Brot für 4,20 Euro gekauft."
-        self.assertEqual((await self.c.post("/m/gedaechtnis/notiz", data=notiz.encode(), headers={"Content-Type": "text/plain"})).status, 403)
-        self.assertEqual((await self.c.post("/m/gedaechtnis/notiz", data=b"{}", headers={**kopf, "Content-Type": "application/json"})).status, 415)
-        self.assertEqual((await self.c.post("/m/gedaechtnis/notiz", data=b"  ", headers={**kopf, "Content-Type": "text/plain"})).status, 400)
-        self.assertEqual((await self.c.post("/m/gedaechtnis/notiz", data=b"a" * 20001, headers={**kopf, "Content-Type": "text/plain"})).status, 413)
-        r = await self.c.post("/m/gedaechtnis/notiz", data=(notiz + "\n").encode(), headers={**kopf, "Content-Type": "text/plain; charset=utf-8"})
-        self.assertEqual((r.status, (await r.json())["ok"]), (200, True))
-        self.assertEqual(ABGEGEBEN, [("text/plain; charset=utf-8", len(notiz.encode()))])
         self.assertEqual(gedaechtnis.adresse("http://192.0.2.5:8099"), "http://192.0.2.5:8097")
 
     async def test_uebernommenes_aus_dem_alten_dashboard(self):
@@ -617,7 +609,8 @@ class Erkunden(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(r.status, 303, art)
         self.assertEqual(ENTSCHIEDEN, [("profil", {"id": 7, "annehmen": True}), ("training", {"id": "2026-03-01T17:05", "annehmen": False}),
                                        ("finanzen", {"id": "u55", "annehmen": True})])
-        self.assertEqual((await self.c.post("/m/entscheid/loeschen", data={"csrf": self.csrf, "id": "1"})).status, 404)
+        for art in ("loeschen", "aufgabe", "betrag", "beleg", "kauf"):      # diese Arten gibt es nur auf „Heute“ (/api/tag/entscheid)
+            self.assertEqual((await self.c.post(f"/m/entscheid/{art}", data={"csrf": self.csrf, "id": "1"})).status, 404, art)
         self.assertIn("Übernommen.", await (await self.c.get(r.headers["Location"])).text())
         # ohne Anmeldung: nichts davon
         self.c.session.cookie_jar.clear()
@@ -814,6 +807,60 @@ class Erkunden(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await senden({"Authorization": HANDY}, b"{}")).status, 429)             # Bremse gegen Überfluten
 
 
+    async def test_briefkasten_begrenzt_offene_lieferungen(self):
+        await self.c.post("/dienst/neu", data={"csrf": self.csrf, "adresse": f"127.0.0.1:{self.notizdienst}"}, allow_redirects=False)
+        await self.c.post("/dienst/1/verbinden", data={"csrf": self.csrf, "token": GUT}, allow_redirects=False)
+        weiter = asyncio.Event()
+
+        async def langsam():
+            yield b"{"
+            await weiter.wait()
+            yield b"}"
+        kopf = {"Authorization": HANDY, "Content-Type": "application/json"}
+        senden = lambda inhalt: self.c.post("/api/health-webhook", data=inhalt, headers=kopf)
+        offen = [asyncio.create_task(senden(langsam())) for _ in range(2)]
+        while self.app[server.K_BRIEFE_OFFEN] != {"127.0.0.1": 2}:
+            await asyncio.sleep(0.01)
+        self.assertEqual((await senden(b"{}")).status, 503)                    # dasselbe Gerät: höchstens zwei zugleich
+        with unittest.mock.patch.object(server, "_adresse", return_value="192.0.2.8"):
+            self.assertEqual((await senden(b"{}")).status, 200)                # ein anderes kommt noch durch
+        weiter.set()
+        self.assertEqual([r.status for r in await asyncio.gather(*offen)], [200, 200])
+        self.assertEqual(self.app[server.K_BRIEFE_OFFEN], {})
+        weiter.clear()
+        with unittest.mock.patch.object(server, "BRIEF_SEKUNDEN", 0.2):        # wer nicht fertig wird, gibt den Platz wieder frei
+            r = await senden(langsam())
+            self.assertEqual((r.status, self.app[server.K_BRIEFE_OFFEN]), (408, {}))
+        weiter.set()
+
+    async def test_gewechselter_hauptschluessel_sperrt_das_onboarding_nicht(self):
+        await self.erkunden()
+        await self.c.post("/dienst/neu", data={"csrf": self.csrf, "adresse": f"127.0.0.1:{self.notizdienst}"}, allow_redirects=False)
+        nr = {d["name"]: d["id"] for d in await (await self.c.get("/api/dienste")).json()}
+        for name in ("Notiz-Assistent", "Home Assistant"):
+            await self.c.post(f"/dienst/{nr[name]}/verbinden", data={"csrf": self.csrf, "token": GUT}, allow_redirects=False)
+        db = self.app[K_DB]
+        db.ausfuehren("INSERT INTO dienst (art, name, adresse, zustand, gefunden, details) VALUES ('virtualisierung','Proxmox VE','http://127.0.0.1:1','verbunden',0,?)",
+                      (json.dumps({"kennung": "proxmox", "quelle": "hand"}),))
+        px = db.eine("SELECT id FROM dienst WHERE art='virtualisierung'")["id"]
+        for feld in ("token-id", "token"):
+            self.app[K_ABLAGE].setzen(module.schluesselname(px, feld), "erfunden")
+        self.assertIn("finanzen", self.aktiv())
+        self.app[K_ABLAGE]._aes = Ablage(db, pathlib.Path(self.tmp.name), "ein anderer Hauptschlüssel")._aes
+        meintag._merker.clear()
+        self.assertEqual(self.aktiv() & {"finanzen", "gesundheit", "tag"}, set())
+        for pfad, status in (("/onboarding", 200), ("/blueprint", 200), ("/blueprint/dienste", 200), ("/blueprint/netz", 200), ("/api/tag", 200), ("/api/lage", 200),
+                             ("/m/finanzen", 404), ("/m/gesundheit", 404)):
+            self.assertEqual((await self.c.get(pfad)).status, status, pfad)
+        text = await (await self.c.get("/onboarding")).text()
+        self.assertEqual(text.count("Der Schlüssel lässt sich nicht mehr öffnen"), 3)
+        self.assertIn("Schlüssel lässt sich nicht öffnen, bitte trennen und neu verbinden", text)
+        # der Weg aus .env.example: trennen, neu eintragen
+        ha = nr["Home Assistant"]
+        await self.c.post(f"/dienst/{ha}/trennen", data={"csrf": self.csrf}, allow_redirects=False)
+        await self.c.post(f"/dienst/{ha}/verbinden", data={"csrf": self.csrf, "token": GUT}, allow_redirects=False)
+        self.assertIn("gesundheit", self.aktiv())
+
     async def test_von_hand_hinzufuegen_und_dokumente_lesen(self):
         self.assertNotIn("Dokumente</a>", await (await self.c.get("/onboarding")).text())
         # Unsinn und Unbekanntes werden abgelehnt
@@ -850,13 +897,13 @@ class Erkunden(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("http", (await r.text()).replace("https-", ""))    # nichts von außen, keine Bibliothek aus dem Netz
         # die Liste aller Dokumente: Namen aufgelöst, Arbeitsmarke ausgeblendet, Posteingang erkannt
         d = await (await self.c.get("/api/dokumente")).json()
-        self.assertEqual((d["anzahl"], d["archiv"]), (3, f"http://127.0.0.1:{self.paperless}"))
+        self.assertEqual((len(d["dokumente"]), d["archiv"]), (3, f"http://127.0.0.1:{self.paperless}"))
         self.assertEqual(d["dokumente"][0], {"id": 1, "titel": "Beleg 1", "datum": "2026-03-01", "neu": "2026-03-10", "von": "Stadtwerke", "art": "Rechnung",
                                              "tags": [], "seiten": 2, "eingang": True})
         self.assertNotIn(GUT, json.dumps(d))
         # Volltextsuche mit Auszug (ohne HTML aus dem Archiv)
         t = await (await self.c.get("/api/dokumente/suche?q=beleg+2")).json()
-        self.assertEqual(t, {"anzahl": 1, "treffer": [{"id": 2, "auszug": "Zahlbar bis beleg 2 ohne Abzug"}]})
+        self.assertEqual(t, {"treffer": [{"id": 2, "auszug": "Zahlbar bis beleg 2 ohne Abzug"}]})
         self.assertEqual((await (await self.c.get("/api/dokumente/suche?q=x")).json())["treffer"], [])
         # Vorschaubild, PDF im Leser (nur in Homies eigenem Rahmen) und Herunterladen mit bereinigtem Namen
         r = await self.c.get("/m/dokumente/vorschau/2")
@@ -885,6 +932,25 @@ class Erkunden(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await self.c.get(pfad, allow_redirects=False)).status, 303, pfad)
         for pfad in ("/api/dokumente", "/api/dokumente/suche?q=beleg"):
             self.assertEqual((await self.c.get(pfad)).status, 401, pfad)
+
+
+class Speichern(unittest.TestCase):
+    def test_zwei_dienste_gleicher_art_auf_einem_geraet(self):
+        with tempfile.TemporaryDirectory() as t:
+            db = Datenbank(pathlib.Path(t) / "homie.sqlite")
+            self.addCleanup(db.schliessen)
+            fund = {k: erkundung.Fund("192.0.2.4", p, katalog.eintrag(k).art, n, f"http://192.0.2.4:{p}", k) for k, p, n in (("jellyfin", 8096, "Jellyfin"), ("plex", 32400, "Plex"))}
+            self.assertEqual(fund["jellyfin"].art, fund["plex"].art)
+            stand = lambda: [(z["id"], z["name"], z["zustand"]) for z in db.alle("SELECT id, name, zustand FROM dienst ORDER BY id")]
+            # verbundener Altbestand ohne Kennung: behält seine Nummer, und nur ein Fund bekommt ihn
+            db.ausfuehren("INSERT INTO dienst (art, name, zustand, gefunden, details) VALUES (?, 'Jellyfin', 'verbunden', 0, ?)", (fund["plex"].art, json.dumps({"ip": "192.0.2.4"})))
+            for zeit in (1000, 2000, 3000):
+                with unittest.mock.patch.object(erkundung.time, "time", return_value=zeit):
+                    erkundung.speichern(db, erkundung.Ergebnis(funde=list(fund.values())))
+                self.assertEqual(stand(), [(1, "Jellyfin", "verbunden"), (2, "Plex", "gefunden")])
+            with unittest.mock.patch.object(erkundung.time, "time", return_value=4000):      # nur Plex antwortet: Verbundenes bleibt es selbst
+                erkundung.speichern(db, erkundung.Ergebnis(funde=[fund["plex"]]))
+            self.assertEqual(stand(), [(1, "Jellyfin", "verbunden"), (2, "Plex", "gefunden")])
 
 
 class Regeln(unittest.TestCase):

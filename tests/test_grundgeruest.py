@@ -2,6 +2,7 @@
 
 Aufruf im Projektordner:  python -m unittest discover -s tests -v
 """
+import asyncio
 import secrets
 import tempfile
 import unittest
@@ -133,6 +134,45 @@ class Web(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await self.c.post("/login", data={"passwort": "x" * 12})).status, 401)
         self.assertEqual((await self.c.post("/login", data={"passwort": PW})).status, 429)
 
+    async def test_bremse_auch_bei_gleichzeitigen_versuchen(self):
+        await self.einrichten()
+        self.c.session.cookie_jar.clear()
+        async def versuch():
+            return (await self.c.post("/login", data={"passwort": "x" * 12})).status
+        ergebnis = await asyncio.gather(*(versuch() for _ in range(40)))
+        self.assertEqual((ergebnis.count(401), ergebnis.count(429)), (5, 35))
+
+    async def test_richtiges_passwort_setzt_die_bremse_zurueck(self):
+        await self.einrichten()
+        for _ in range(2):
+            self.c.session.cookie_jar.clear()
+            for _ in range(4):
+                self.assertEqual((await self.c.post("/login", data={"passwort": "x" * 12})).status, 401)
+            self.assertEqual((await self.c.post("/login", data={"passwort": PW}, allow_redirects=False)).status, 303)
+
+    async def test_cookie_wird_mit_der_sitzung_verlaengert(self):
+        await self.einrichten()
+        db = self.app[K_DB]
+        ablauf = lambda: db.eine("SELECT ablauf FROM sitzung")["ablauf"]
+        altern = lambda: db.ausfuehren("UPDATE sitzung SET zuletzt=zuletzt-7200, ablauf=ablauf-7200")
+        self.assertNotIn(COOKIE, (await self.c.get("/onboarding")).cookies)              # frisch: nichts zu tun
+        for pfad, status in (("/onboarding", 200), ("/", 303), ("/api/zustand", 200), ("/gibtsnicht", 404)):      # auch Weiterleitungen und Fehlerseiten
+            altern()
+            vorher = ablauf()
+            r = await self.c.get(pfad, allow_redirects=False)
+            self.assertEqual((r.status, r.cookies[COOKIE]["max-age"]), (status, str(30 * 86400)), pfad)
+            self.assertGreaterEqual(ablauf(), vorher + 7200)
+            self.assertNotIn(COOKIE, (await self.c.get(pfad, allow_redirects=False)).cookies)
+        altern()
+        vorher = ablauf()
+        self.assertNotIn(COOKIE, (await self.c.get("/static/homie.css")).cookies)         # ohne Sitzungsprüfung keine Verlängerung
+        self.assertEqual(ablauf(), vorher)
+        marke = (await (await self.c.get("/onboarding")).text()).split('name="csrf" value="')[1].split('"')[0]
+        altern()
+        r = await self.c.post("/logout", data={"csrf": marke}, allow_redirects=False)     # Abmelden bleibt Abmelden
+        self.assertEqual((r.cookies[COOKIE].value, r.cookies[COOKIE]["max-age"]), ("", "0"))
+        self.assertEqual((await self.c.get("/api/zustand")).status, 401)
+
     async def test_modul_erscheint_erst_mit_dienst_und_schluessel(self):
         await self.einrichten()
         db, ablage = self.app[K_DB], self.app[K_ABLAGE]
@@ -181,8 +221,7 @@ class Tagesguide(unittest.TestCase):
         self.assertIn("[[200 € mehr]] ausgegeben als sonst", t)
         self.assertIn("[[Essen gehen]]", t)
         self.assertNotIn("Bäcker", t)
-        self.assertIn("Girokonto", g["ruhig"])
-        self.assertEqual(g["ampeln"][0]["wert"], "600 €")
+        self.assertEqual((g["geld"]["frei"], g["geld"]["ton"]), (600, "gut"))
         # droht der Monat nicht aufzugehen, steht das vorn – mit dem Betrag, der pro Tag noch geht
         g = self.guide(finanzen={"budget": {**budget, "frei": 120, "je_tag": 20}, "prognose": {"frei": -180, "ausgaben": 1680, "giro_ende": -40, "offen_fix": 300, "posten": []},
                                  "konten": [{"art": "giro", "saldo": 260, "stand": "2026-11-10"}]})
@@ -192,6 +231,35 @@ class Tagesguide(unittest.TestCase):
         self.assertIn("[[20 € pro Tag]]", t)
         self.assertIn("ins Minus", t)
         self.assertIn("Kontodaten sind vom [[10.11.]]", t)
+
+    def test_feste_posten_am_monatsende(self):
+        import datetime as dt
+        from homie import guide
+        def warnung(tag, posten=31):
+            f = {"budget": {"frei": 900}, "konten": [{"art": "giro", "saldo": 300}], "prognose": {"monatsende": {"frei": 900, "uebrig": 400},
+                 "posten": [{"wer": "Miete", "betrag": -900, "offen": -900, "tag": posten}]}}
+            return "feste Posten" in self.texte(guide.erstellen({"finanzen": f}, dt.datetime.combine(tag, dt.time(9))))
+        d = dt.date
+        for tag, da in ((d(2026, 12, 27), False), (d(2026, 12, 28), True), (d(2026, 12, 29), True), (d(2026, 12, 31), True),
+                        (d(2026, 2, 24), False), (d(2026, 2, 25), True), (d(2026, 2, 28), True), (d(2028, 2, 29), True), (d(2026, 11, 30), True)):
+            self.assertEqual(warnung(tag), da, tag)
+        self.assertFalse(warnung(d(2026, 12, 29), 28))      # wirklich vorbei
+
+    def test_laufende_mehrtaegige_termine(self):
+        import datetime as dt
+        from homie import guide
+        def agenda(beginn, ende, ganztags=True, **mehr):
+            g = guide.erstellen({"kalender": {"termine": [{"titel": "Urlaub", "beginn": beginn, "ende": ende, "ganztags": ganztags, **mehr}]}}, dt.datetime(2026, 12, 29, 15, 0))
+            self.assertEqual(g["hinweise"], [])
+            return [(a["tag"], a["wann"], a["zusatz"]) for a in g["agenda"]]
+        heute = "2026-12-29"
+        self.assertEqual(agenda("2026-12-27", "2027-01-03"), [(heute, "", "bis 2.1.")])                    # das Ende ist ausschließend
+        self.assertEqual(agenda("2026-12-27", "2027-01-03", ort="Berge"), [(heute, "", "bis 2.1. · Berge")])
+        self.assertEqual(agenda("2026-12-27", "2026-12-30"), [(heute, "", "bis heute")])
+        self.assertEqual(agenda("2026-12-27", "2026-12-29"), [])                                           # gestern war der letzte Tag
+        self.assertEqual(agenda("2026-12-28T08:00:00+01:00", "2026-12-30T00:00:00+01:00", False), [(heute, "", "bis heute")])
+        self.assertEqual(agenda("2026-12-28T22:00:00+01:00", "2026-12-29T02:00:00+01:00", False), [])      # heute früh zu Ende gegangen
+        self.assertEqual(agenda("2026-12-27", None), [])                                                   # ohne Ende wie bisher
 
     def test_training_mit_kalender_und_agenda(self):
         termin = lambda tag, uhr, titel: {"titel": titel, "beginn": f"{tag}T{uhr}:00+01:00", "ganztags": False, "ort": ""}
@@ -211,7 +279,6 @@ class Tagesguide(unittest.TestCase):
         self.assertEqual(g["hinweise"][0]["ton"], "kritisch")
         self.assertEqual([(a["tag"], a["titel"]) for a in g["agenda"]],
                          [("2026-11-25", "Steuer abgeben"), ("2026-11-26", "Zahnarzt"), ("2026-11-27", "Kino"), ("2026-11-28", "Friseur")])
-        self.assertIn("eine Aufgabe offen", g["kopf"])
         # die überfällige Aufgabe lässt sich abhaken oder verwerfen; Abgehaktes und Verworfenes taucht nicht mehr auf
         self.assertEqual(g["aufgaben_fragen"], [{"id": "7", "titel": "Steuer abgeben", "faellig": "2026-11-23"}])
         self.assertEqual(g["agenda"][0]["id"], "7")

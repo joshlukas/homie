@@ -1,4 +1,4 @@
-"""Modul „Gedächtnis“: Fragen an das eigene Gedächtnis stellen und Notizen tippen.
+"""Modul „Gedächtnis“: Fragen an das eigene Gedächtnis stellen.
 
 Das Gedächtnis ist ein zweiter kleiner Dienst des Notiz-Assistenten: Er durchsucht Notizen, Profil und
 Dokumente und antwortet mit lokaler KI; nur wenn der Nutzer es zulässt, fragt er eine KI außerhalb.
@@ -39,7 +39,7 @@ def _datum(wert) -> str:
 
 def _fundstelle(q: dict) -> dict:
     link = str(q.get("link") or "")
-    return {"nr": q.get("nr"), "art": QUELLEN.get(q.get("quelle"), ("Fundstelle",))[0], "titel": str(q.get("titel") or "")[:200],
+    return {"art": QUELLEN.get(q.get("quelle"), ("Fundstelle",))[0], "titel": str(q.get("titel") or "")[:200],
             "datum": _datum(q.get("datum")), "ausschnitt": str(q.get("ausschnitt") or "")[:1500],
             "link": link if link.startswith(("http://", "https://")) else ""}
 
@@ -89,4 +89,4 @@ async def stand(basis: str, token: str) -> dict | None:
         zuletzt = ("heute" if t.date() == heute else "gestern" if t.date() == heute - dt.timedelta(days=1) else f"am {t.day}.{t.month}.") + f" um {t:%H:%M} Uhr"
     except (ValueError, TypeError):
         pass
-    return {"kennt": teile, "zuletzt": zuletzt, "claude": bool((roh.get("claude") or {}).get("frei"))}
+    return {"kennt": teile, "zuletzt": zuletzt}

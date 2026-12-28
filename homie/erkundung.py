@@ -279,16 +279,21 @@ def speichern(db: Datenbank, erg: Ergebnis) -> dict:
         db.ausfuehren("INSERT OR REPLACE INTO container (name, image, zustand, ports, stack) VALUES (?,?,?,?,?)",
                       (c["name"], c["image"], c["zustand"], json.dumps(c["ports"]), c["stack"]))
 
-    vorhanden = {(z["art"], json.loads(z["details"]).get("ip", "")): z for z in db.alle("SELECT id, art, details FROM dienst")}
+    # Mit Kennung, denn auf einem Gerät können zwei Dienste gleicher Art laufen (z. B. Pi-hole und AdGuard).
+    vorhanden = {}
+    for z in db.alle("SELECT id, art, details FROM dienst"):
+        d = json.loads(z["details"])
+        vorhanden[(z["art"], d.get("ip", ""), d.get("kennung", ""))] = z["id"]
     neu = 0
     for f in erg.funde:
         if not _als_karte(f):
             continue
         geraet = erg.geraete.get(f.ip, {}).get("name", "")
         details = json.dumps({"ip": f.ip, "port": f.port, "kennung": f.kennung, "geraet": geraet, "gesehen": jetzt})
-        alt = vorhanden.get((f.art, f.ip))
+        # Alte Einträge ohne Kennung behalten so ihre Nummer und damit ihre Schlüssel; jeder Eintrag zählt je Lauf nur einmal.
+        alt = vorhanden.pop((f.art, f.ip, f.kennung), None) or vorhanden.pop((f.art, f.ip, ""), None)
         if alt:
-            db.ausfuehren("UPDATE dienst SET name=?, adresse=?, details=? WHERE id=?", (f.name, f.adresse, details, alt["id"]))
+            db.ausfuehren("UPDATE dienst SET name=?, adresse=?, details=? WHERE id=?", (f.name, f.adresse, details, alt))
         else:
             neu += 1
             db.ausfuehren("INSERT INTO dienst (art, name, adresse, zustand, gefunden, details) VALUES (?,?,?,'gefunden',?,?)",

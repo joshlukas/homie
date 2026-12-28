@@ -18,10 +18,7 @@ import aiohttp
 
 from .tag import zone
 
-# Werte der Home-Assistant-App (Health Connect): Name auf der Seite → Ende des Sensornamens
-JETZT = {"schritte": "daily_steps", "distanz_m": "daily_distance", "kalorien_aktiv": "active_calories_burned", "puls": "heart_rate",
-         "ruhepuls": "resting_heart_rate", "sauerstoff": "oxygen_saturation", "vo2max": "vo2_max", "hrv": "heart_rate_variability"}
-TAGESZAEHLER = ("schritte", "distanz_m", "kalorien_aktiv")
+SCHRITTE = "_daily_steps"      # so endet der Name des Schrittzählers der Home-Assistant-App (Health Connect)
 _merker: dict[tuple, tuple[float, dict]] = {}
 
 
@@ -50,49 +47,39 @@ class _Quelle:
 async def _gesundheit(s, helfer: _Quelle, ha: _Quelle, tage: int, tz) -> dict | None:
     spanne = max(2, min(tage, 400))
     start = dt.datetime.now(tz).replace(hour=0, minute=0, second=0, microsecond=0) - dt.timedelta(days=spanne - 1)
-    je_tag, training, stand, alle, daten_ab, vorschlaege = {}, [], None, [], None, []
+    je_tag, training, alle, vorschlaege = {}, [], [], []
     if helfer.da:
         daten = await helfer.holen(s, f"/api/gesundheit?tage={spanne}") or {}
         je_tag = {t["tag"]: {k: v for k, v in t.items() if k != "tag"} for t in daten.get("tage", [])}
-        training, stand = daten.get("training", []), daten.get("stand")
-        alle, daten_ab, vorschlaege = daten.get("training_alle", []), daten.get("daten_ab"), daten.get("training_vorschlaege", [])
+        training, alle, vorschlaege = daten.get("training", []), daten.get("training_alle", []), daten.get("training_vorschlaege", [])
     aktuell = {}
     if ha.da:
-        sensoren: dict[str, dict] = {}
+        zaehler = None      # bei mehreren Handys zählt der zuletzt gemeldete
         for z in await ha.holen(s, "/api/states", 15) or []:
             kennung = z.get("entity_id", "")
-            if not kennung.startswith("sensor."):
-                continue
-            # längste Endung zuerst: „…_resting_heart_rate“ ist der Ruhepuls, nicht der Puls
-            for name, endung in sorted(JETZT.items(), key=lambda x: -len(x[1])):
-                if kennung.endswith("_" + endung):
-                    if name not in sensoren or z.get("last_updated", "") > sensoren[name].get("last_updated", ""):
-                        sensoren[name] = z
-                    break
-        for name, z in sensoren.items():
-            wert = _zahl(z.get("state"))
-            if wert is not None:
-                aktuell[name] = {"wert": wert, "einheit": z.get("attributes", {}).get("unit_of_measurement", ""), "stand": z.get("last_updated", "")}
-        zaehler = {name: sensoren[name]["entity_id"] for name in TAGESZAEHLER if name in sensoren}
+            if kennung.startswith("sensor.") and kennung.endswith(SCHRITTE) and (zaehler is None or z.get("last_updated", "") > zaehler.get("last_updated", "")):
+                zaehler = z
         if zaehler:
+            wert = _zahl(zaehler.get("state"))
+            if wert is not None:
+                aktuell["schritte"] = {"wert": wert}
             # Home Assistant kennt nur die letzten Tage; dort zählt der höhere Stand (der Verlauf des Assistenten kann älter sein).
             ab = max(start, dt.datetime.now(tz) - dt.timedelta(days=10))
-            frage = urlencode({"filter_entity_id": ",".join(zaehler.values()), "end_time": dt.datetime.now(tz).isoformat()}) + "&minimal_response&no_attributes"
+            frage = urlencode({"filter_entity_id": zaehler["entity_id"], "end_time": dt.datetime.now(tz).isoformat()}) + "&minimal_response&no_attributes"
             for reihe in await ha.holen(s, f"/api/history/period/{quote(ab.isoformat())}?{frage}", 20) or []:
-                name = next((n for n, k in zaehler.items() if reihe and reihe[0].get("entity_id") == k), None)
-                for punkt in reihe if name else []:
+                for punkt in reihe:
                     wert = _zahl(punkt.get("state"))
                     try:
                         tag = dt.datetime.fromisoformat(punkt["last_changed"]).astimezone(tz).strftime("%Y-%m-%d")
                     except (KeyError, ValueError, TypeError):
                         continue
                     if wert is not None:
-                        je_tag.setdefault(tag, {})[name] = max(je_tag.get(tag, {}).get(name, 0), wert)
-    if not je_tag and not aktuell:
+                        je_tag.setdefault(tag, {})["schritte"] = max(je_tag.get(tag, {}).get("schritte", 0), wert)
+    if not je_tag and not aktuell and not (training or alle or vorschlaege):
         return None
     reihe = [(start + dt.timedelta(days=i)).strftime("%Y-%m-%d") for i in range(spanne)]
-    return {"aktuell": aktuell, "tage": [{"tag": t, **je_tag.get(t, {})} for t in reihe], "training": training, "export_stand": stand,
-            "training_alle": alle, "daten_ab": daten_ab, "training_vorschlaege": vorschlaege}
+    return {"aktuell": aktuell, "tage": [{"tag": t, **je_tag.get(t, {})} for t in reihe], "training": training,
+            "training_alle": alle, "training_vorschlaege": vorschlaege}
 
 
 async def _kalender(s, ha: _Quelle, tz, voraus: int = 14) -> dict | None:
@@ -100,15 +87,14 @@ async def _kalender(s, ha: _Quelle, tz, voraus: int = 14) -> dict | None:
         return None
     start = dt.datetime.now(tz).replace(hour=0, minute=0, second=0, microsecond=0)
     spanne = urlencode({"start": start.isoformat(), "end": (start + dt.timedelta(days=voraus)).isoformat()})
-    termine, namen = [], []
+    termine = []
     for k in await ha.holen(s, "/api/calendars") or []:
-        namen.append(k.get("name", k["entity_id"]))
         for t in await ha.holen(s, f"/api/calendars/{quote(k['entity_id'])}?{spanne}") or []:
             a, e = t.get("start", {}), t.get("end", {})
-            termine.append({"titel": t.get("summary") or "(ohne Titel)", "ort": t.get("location") or "", "kalender": k.get("name", ""),
+            termine.append({"titel": t.get("summary") or "(ohne Titel)", "ort": t.get("location") or "",
                             "ganztags": "date" in a, "beginn": a.get("dateTime") or a.get("date"), "ende": e.get("dateTime") or e.get("date")})
     termine.sort(key=lambda t: t["beginn"] or "")
-    return {"kalender": namen, "termine": termine, "tage": voraus}
+    return {"termine": termine}
 
 
 def _yamtrack(datei: str) -> dict:
@@ -166,7 +152,7 @@ def _yamtrack(datei: str) -> dict:
 async def schnappschuss(helfer_zugang, ha_zugang, tage: int = 7, ich: str = "", yamtrack_db: str = "") -> dict:
     """Holt alles für „Heute“ gleichzeitig und gibt es roh zurück (die Schlüsse zieht guide.py).
 
-    Felder: eintraege/kategorien (Notizen der letzten `tage`), gesundheit, kalender, finanzen, cospend, claude, profil, belege,
+    Felder: eintraege (Notizen der letzten `tage`), gesundheit, kalender, finanzen, cospend, claude, profil, belege,
     yamtrack – jeweils None, wenn die Quelle fehlt oder ausfällt; fehler sammelt verständliche Gründe dafür.
     Zugänge sind (Adresse, {"token": …}) oder None. Die Antwort wird 20 Sekunden lang wiederverwendet; wer etwas
     ändert (Entscheidung, Lieferung), leert dafür _merker."""
@@ -178,7 +164,7 @@ async def schnappschuss(helfer_zugang, ha_zugang, tage: int = 7, ich: str = "", 
     tz = zone()
     helfer = _Quelle(helfer_zugang, {"Authorization": f"Bearer {helfer_zugang[1]['token']}"} if helfer_zugang else {})
     ha = _Quelle(ha_zugang, {"Authorization": f"Bearer {ha_zugang[1]['token']}"} if ha_zugang else {})
-    aus = {"tage": tage, "ich": ich, "fehler": [], "eintraege": [], "kategorien": {}, "yamtrack": None, "gesundheit": None, "kalender": None,
+    aus = {"tage": tage, "ich": ich, "fehler": [], "eintraege": [], "yamtrack": None, "gesundheit": None, "kalender": None,
            "finanzen": None, "cospend": None, "claude": None, "profil": None, "belege": None}
 
     async def versuch(feld: str, was: str, aufgabe):
@@ -189,7 +175,6 @@ async def schnappschuss(helfer_zugang, ha_zugang, tage: int = 7, ich: str = "", 
 
     async def eintraege():
         daten = await helfer.holen(s, f"/api/eintraege?tage={tage}") or {}
-        aus["eintraege"], aus["kategorien"], aus["seit"] = daten.get("eintraege", []), daten.get("kategorien", {}), daten.get("seit")
         return daten.get("eintraege", [])
 
     async with aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=False, limit=8)) as s:

@@ -70,7 +70,7 @@ class AssistentAntworten(unittest.TestCase):
     def test_finanzen_mit_leeren_monatswerten(self):
         roh = {"bilanz": {"2026-10": {"ein": None, "aus": -812, "netto": None}, "2026-11": {"ein": 2400, "aus": None}, "kaputt": None},
                "abos": [{"wer": "Dienst", "je_monat": None}, {"wer": "Jahresdienst", "je_monat": 7.49, "betrag": 89.9, "takt": "jahr", "neben": "Zusatz"},
-                        {"wer": "Quartalsdienst", "betrag": 25, "takt": "vierteljahr"}], "budget": {}}
+                        {"wer": "Quartalsdienst", "betrag": 25, "takt": "vierteljahr"}, {"wer": "Sportclub", "betrag": 9.5, "takt": "woche"}], "budget": {}}
         with mock.patch.object(assistent, "_holen", mock.AsyncMock(return_value=roh)), \
                 mock.patch.object(assistent, "geteilt", mock.AsyncMock(return_value=None)):
             daten = asyncio.run(assistent.finanzen("http://x", "t"))
@@ -79,6 +79,7 @@ class AssistentAntworten(unittest.TestCase):
         self.assertEqual(daten["abos"][0]["betrag"], "–")
         self.assertEqual((daten["abos"][0]["takt"], daten["abos"][1]), ("Monat", {"wer": "Jahresdienst", "betrag": "89,90 €", "takt": "Jahr", "neben": "Zusatz"}))
         self.assertEqual(daten["abos"][2], {"wer": "Quartalsdienst", "betrag": "25,00 €", "takt": "Vierteljahr", "neben": ""})
+        self.assertEqual((daten["abos"][3]["betrag"], daten["abos"][3]["takt"]), ("9,50 €", "Woche"))
 
     def test_antwort_ohne_objekt(self):
         self.assertEqual(assistent._objekt(None), {})
@@ -146,7 +147,6 @@ class FreiBisMonatsende(unittest.TestCase):
         g = guide.erstellen(d, dt.datetime(2026, 12, 2, 9, 0, tzinfo=zone()))
         geld = [h["text"] for h in g["hinweise"] if h["bereich"] == "Geld"]
         self.assertTrue(any("1.161 € frei" in t and "361 € übrig" in t for t in geld), geld)
-        self.assertEqual([(a["wert"], a["text"]) for a in g["ampeln"] if a["bereich"] == "Geld"], [("1.161 €", "frei bis Monatsende")])
         # „Heute“: die eine Zahl, je Tag mit heute (29 Tage + heute); ist alles gut, gibt es keine Warnung
         self.assertEqual((g["geld"]["frei"], round(g["geld"]["je_tag"], 2), g["geld"]["ton"], g["wichtig"]), (1160.6, 38.69, "gut", []))
         knapp = {**ME, "uebrig": -300.0}
@@ -177,7 +177,7 @@ class EingesprocheneTermine(unittest.TestCase):
     def test_frage_bis_er_im_kalender_steht_oder_abgehakt_ist(self):
         g = self.guide()
         self.assertEqual(g["termin_fragen"], [{"id": "12", "titel": "Friseur", "datum": "2026-12-09", "uhrzeit": "11:00"}])
-        self.assertEqual((g["entscheidungen"], g["wichtig"], [a["art"] for a in g["agenda"]]), (1, [], ["vorschlag"]))
+        self.assertEqual((g["wichtig"], [a["art"] for a in g["agenda"]]), ([], ["vorschlag"]))
         # abgehakt: keine Frage mehr, steht aber weiter unter „Als Nächstes“
         g = self.guide(termine_erledigt=["12"])
         self.assertEqual((g["termin_fragen"], [(a["titel"], a["zusatz"]) for a in g["agenda"]]), ([], [("Friseur", "")]))

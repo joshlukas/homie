@@ -67,6 +67,13 @@ class Ablage:
     def hat(self, name: str) -> bool:
         return self._db.eine("SELECT 1 FROM ablage WHERE name=?", (name,)) is not None
 
+    def lesbar(self, name: str) -> bool:
+        """Vorhanden und mit dem heutigen Hauptschlüssel zu öffnen – nach einem Wechsel ist der Eintrag noch da, aber wertlos."""
+        try:
+            return self.lesen(name) is not None
+        except AblageFehler:
+            return False
+
     def loeschen(self, name: str) -> None:
         self._db.ausfuehren("DELETE FROM ablage WHERE name=?", (name,))
 

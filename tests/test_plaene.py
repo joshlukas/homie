@@ -3,15 +3,19 @@
 Das nachgestellte Proxmox schreibt jeden Aufruf mit, der kein Lesen ist. So lässt sich nachweisen, dass Homie
 ohne Bestätigung nichts schreibt, beim Ausführen nur die neue VM anfasst und nie etwas löscht.
 """
+import asyncio
+import io
 import json
 import re
 import secrets
 import tempfile
 import unittest
+from unittest import mock
 
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
+from homie import __main__ as haupt
 from homie import ausfuehren, plaene
 from homie.config import laden
 from homie.db import Datenbank
@@ -180,7 +184,7 @@ class Plaene(unittest.IsolatedAsyncioTestCase):
         eigener = "ssh-ed25519 " + "A" * 68 + " ich@notebook"
         await self.plan(name="dokumente", kerne="2", ram_gb="4", platte_gb="32", ssh_schluessel=eigener)
         text = await (await self.c.get("/plan/1")).text()
-        for erwartet in ("hat die nötigen Rechte", "/plan/1/bestaetigen", "Ich habe den Plan gelesen", "dein eigener öffentlicher Schlüssel"):
+        for erwartet in ("hat die nötigen Rechte", "/plan/1/bestaetigen", "Ich habe den Plan gelesen", "der öffentliche Schlüssel hinterlegt", eigener, plaene.fingerabdruck(eigener)):
             self.assertIn(erwartet, text)
         self.assertNotIn("pveum", text)
         self.assertEqual((await self.lauf()).headers["Location"], "/plan/1?fehler=1")     # ohne Haken passiert nichts
@@ -211,6 +215,11 @@ class Plaene(unittest.IsolatedAsyncioTestCase):
             self.assertIn(erwartet, self.r.hochgeladen)
         self.assertNotIn(b"PRIVATE KEY", self.r.hochgeladen)
         seite = await (await self.c.get("/plan/1")).text()
+        with mock.patch.dict("os.environ", {"HOMIE_DATA": self.tmp.name}), mock.patch("sys.stderr", io.StringIO()):
+            for nr, code, ausgabe in (("1", 0, geheim), ("9", 1, ""), ("x", 2, "")):      # den Schlüssel gibt es nur über die Befehlszeile
+                with mock.patch("sys.argv", ["homie", "plan-schluessel", nr]), mock.patch("sys.stdout", io.StringIO()) as aus:
+                    self.assertEqual((haupt.main(), aus.getvalue()), (code, ausgabe), nr)
+        self.assertIn("plan-schluessel 1", seite)
         for erwartet in ("Der Plan wurde ausgeführt", "Prüfsumme stimmt", "VM angelegt: 2 Kerne", "unter 192.0.2.77 im Heimnetz"):
             self.assertIn(erwartet, seite)
         for pfad in ("/plan/1", "/onboarding", "/api/dienste"):
@@ -244,6 +253,24 @@ class Plaene(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([p for _, p, _ in self.r.geschrieben], ["/nodes/knoten1/storage/local/upload", "/nodes/knoten1/qemu"])   # kein Laden, kein Start
         self.assertIn("angehalten", await (await self.c.get("/onboarding")).text())
 
+    async def test_zwei_plaene_zugleich_bekommen_verschiedene_nummern(self):
+        self.r.rechte, self.r.frei_gb = ALLES, 40
+        self.r.inhalt = self.r.inhalt + [{"volid": "local:import/noble-server-cloudimg-amd64.qcow2"}]
+        lesen = self.r.lesen
+        def vergeben(pfad):      # wie das echte Proxmox: vergeben ist eine Nummer erst mit der angelegten VM
+            angelegt = [f for m, p, f in self.r.geschrieben if p == "/nodes/knoten1/qemu"]
+            return str(102 + len(angelegt)) if pfad == "/cluster/nextid" else lesen(pfad)
+        self.r.lesen = vergeben
+        for name in ("eins", "zwei"):
+            await self.plan(name=name)
+        for nr in (1, 2):
+            await self.c.post(f"/plan/{nr}/bestaetigen", data={"csrf": self.csrf, "gelesen": "ja"}, allow_redirects=False)
+        await asyncio.gather(*(ausfuehren.LAEUFE.pop(nr) for nr in (1, 2)))
+        folge = [(p.rsplit("/", 1)[-1], f.get("filename") or f.get("vmid") or "") for _, p, f in self.r.geschrieben]
+        self.assertEqual(folge, [x for n in ("102", "103") for x in (("upload", f"homie-start-{n}.iso"), ("qemu", n), ("resize", ""), ("start", ""))])
+        self.assertEqual([plaene.einer(self.app[K_DB], nr)["zustand"] for nr in (1, 2)], ["fertig", "fertig"])
+        self.assertIn("wartet", plaene.einer(self.app[K_DB], 2)["protokoll"][0]["text"])
+
     async def test_agent_darf_lesen_und_vorschlagen_sonst_nichts(self):
         self.r.rechte = ALLES
         self.assertEqual((await self.c.get("/agent/zustand")).status, 401)      # die Sitzung des Menschen gilt hier nicht
@@ -267,6 +294,10 @@ class Plaene(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((r.status, plan["zustand"], plan["von"], plan["machbar"]), (201, "entwurf", "Agent Testhelfer", True))
         self.assertEqual((await self.c.post("/agent/plaene", headers=kopf, json={"rezept": "docker-vm", "parameter": {"name": "x", "ram_gb": 99}})).status, 400)
         self.assertEqual((await self.c.post("/agent/plaene", headers=kopf, data="kein json")).status, 400)
+        # einen SSH-Schlüssel darf er nicht mitgeben – das wäre ein eigener Zugang zur neuen VM
+        r = await self.c.post("/agent/plaene", headers=kopf, json={"rezept": "docker-vm", "parameter": {"name": "y", "ssh_schluessel": "ssh-ed25519 " + "A" * 68}})
+        self.assertEqual(r.status, 400)
+        self.assertIn("nur der Mensch", (await r.json())["fehler"])
         # alles andere bleibt dem Agenten verschlossen – vor allem das Bestätigen
         for pfad in ("/api/dienste", "/api/netzplan"):
             self.assertEqual((await self.c.get(pfad, headers=kopf)).status, 401, pfad)

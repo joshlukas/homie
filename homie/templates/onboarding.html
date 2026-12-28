@@ -69,6 +69,7 @@
     {% if d.adresse %}<p class="adresse">{% if beispiel %}{{ d.adresse }}{% else %}<a href="{{ d.adresse }}" target="_blank" rel="noopener noreferrer">{{ d.adresse }}</a>{% endif %}</p>{% endif %}
     {% if d.von_hand %}<p class="braucht">Von Hand hinzugefügt.</p>{% endif %}
     {% if d.vermisst %}<p class="braucht warnung">Bei der letzten Erkundung nicht mehr erreichbar.</p>{% endif %}
+    {% if d.unlesbar %}<p class="braucht warnung">Der Schlüssel lässt sich nicht mehr öffnen, weil sich Homies Hauptschlüssel geändert hat. Bitte trennen und neu verbinden.</p>{% endif %}
     {% if d.schaltet_frei %}<p class="braucht">Schaltet frei: {{ d.schaltet_frei }}</p>{% endif %}
     {% if kartenfehler.get(d.id) %}<p class="meldung" role="alert">{{ kartenfehler[d.id] }}</p>{% endif %}
     {% if ok == d.id | string %}<p class="meldung gut" role="status">Verbunden.</p>{% endif %}

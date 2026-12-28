@@ -111,8 +111,11 @@ def stand(db: Datenbank, ablage: Ablage) -> list[ModulStand]:
                     fehlt.append(f"Noch nicht gefunden: {b.bezeichnung}.")
                 elif not verbunden:
                     fehlt.append(f"Gefunden, aber noch nicht verbunden: {b.bezeichnung}.")
-                elif not any(all(ablage.hat(schluesselname(d["id"], s)) for s in b.schluessel) for d in verbunden):
-                    fehlt.append(f"Schlüssel fehlt für: {b.bezeichnung}.")
+                elif not any(all(ablage.lesbar(schluesselname(d["id"], s)) for s in b.schluessel) for d in verbunden):
+                    if any(all(ablage.hat(schluesselname(d["id"], s)) for s in b.schluessel) for d in verbunden):
+                        fehlt.append(f"Schlüssel lässt sich nicht öffnen, bitte trennen und neu verbinden: {b.bezeichnung}.")
+                    else:
+                        fehlt.append(f"Schlüssel fehlt für: {b.bezeichnung}.")
             elif not passend and not (b.art == "*" and geraete):
                 fehlt.append(f"Noch nicht vorhanden: {b.bezeichnung}.")
         ergebnis.append(ModulStand(m, aktiv=m.kern or not fehlt, fehlt=fehlt))

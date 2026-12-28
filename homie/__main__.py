@@ -3,6 +3,7 @@
 Weitere Befehle (im Container: `docker exec -i homie python -m homie …`):
   passwort-zuruecksetzen             Konto entfernen; im Browser legst du ein neues Passwort an.
   einstellung ich NAME               Dein Name, so wie er bei den geteilten Ausgaben steht (für „du schuldest / du bekommst“).
+  plan-schluessel NR                 Gibt den privaten SSH-Schlüssel aus, den Homie für die VM aus Plan NR erzeugt hat (Benutzer „homie“).
   verbinden NAME FELD [FELD …]       Einen Dienst ohne Browser verbinden. Die Werte der Felder werden zeilenweise
         [--adresse URL]              von der Eingabe gelesen – nie als Argument, damit sie in keiner Befehlsliste stehen.
   eingang-sichern                    Schreibt den Eingang als tar auf die Ausgabe (ohne Schlüssel und Konto). Kennungen, die der
@@ -14,12 +15,13 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import sys
 
 from aiohttp import web
 
 from . import katalog, module, verbinden
-from .ablage import Ablage
+from .ablage import Ablage, AblageFehler
 from .anmeldung import Anmeldung
 from .config import VERSION, laden
 from .db import Datenbank
@@ -75,6 +77,21 @@ def main() -> int:
         in_ordnung, meldung = asyncio.run(dienst_verbinden(db, Ablage(db, einst.daten, einst.hauptschluessel), name, felder, werte, adresse))
         print(meldung, file=sys.stdout if in_ordnung else sys.stderr)
         return 0 if in_ordnung else 1
+    if befehl == "plan-schluessel":
+        if len(sys.argv) != 3 or not re.fullmatch(r"[0-9]{1,9}", sys.argv[2]):
+            print("Aufruf: plan-schluessel NR   (die Nummer steht in der Adresse des Plans)", file=sys.stderr)
+            return 2
+        db = Datenbank(einst.datenbank)
+        try:
+            schluessel = Ablage(db, einst.daten, einst.hauptschluessel).lesen(f"plan:{int(sys.argv[2])}:ssh")
+        except AblageFehler as e:
+            print(e, file=sys.stderr)
+            return 1
+        if schluessel is None:
+            print(f"Zu Plan {int(sys.argv[2])} gibt es keinen Schlüssel – er entsteht erst beim Ausführen.", file=sys.stderr)
+            return 1
+        sys.stdout.write(schluessel)
+        return 0
     if befehl == "einstellung":
         if len(sys.argv) != 4 or sys.argv[2] not in ("ich",):
             print("Aufruf: einstellung ich NAME   (dein Name, so wie er bei den geteilten Ausgaben steht)", file=sys.stderr)
@@ -103,7 +120,7 @@ def main() -> int:
         web.run_app(yamtrack.helfer_app(), host="127.0.0.1", port=port, print=None, access_log=None)
         return 0
     if befehl != "start":
-        print("Unbekannter Befehl. Möglich: start, passwort-zuruecksetzen, verbinden, einstellung, eingang-sichern, eingang-zurueckspielen, yamtrack-helfer", file=sys.stderr)
+        print("Unbekannter Befehl. Möglich: start, passwort-zuruecksetzen, plan-schluessel, verbinden, einstellung, eingang-sichern, eingang-zurueckspielen, yamtrack-helfer", file=sys.stderr)
         return 2
     print(f"Homie {VERSION} – Datenordner {einst.daten}, Port {einst.port}", flush=True)
     web.run_app(app_bauen(einst), host=einst.bind, port=einst.port, print=None, access_log=None)

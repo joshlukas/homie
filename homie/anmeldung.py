@@ -58,6 +58,7 @@ def passwort_maengel(passwort: str, wiederholung: str) -> str | None:
 class Sitzung:
     kennung: str
     csrf: str
+    faellig: bool = False      # Laufzeit sollte verlängert werden (sitzung_verlaengern), zusammen mit dem Cookie
 
 
 class Anmeldung:
@@ -131,9 +132,12 @@ class Anmeldung:
         z = self._db.eine("SELECT csrf, zuletzt FROM sitzung WHERE kennung=? AND ablauf>=?", (k, jetzt))
         if z is None:
             return None
-        if jetzt - z["zuletzt"] > 3600:  # gleitende Verlängerung, höchstens einmal je Stunde schreiben
-            self._db.ausfuehren("UPDATE sitzung SET zuletzt=?, ablauf=? WHERE kennung=?", (jetzt, jetzt + self._dauer, k))
-        return Sitzung(kennung=k, csrf=z["csrf"])
+        return Sitzung(kennung=k, csrf=z["csrf"], faellig=jetzt - z["zuletzt"] > 3600)      # höchstens einmal je Stunde schreiben
+
+    def sitzung_verlaengern(self, kennung: str) -> None:
+        """Gleitende Verlängerung. Wer sie aufruft, setzt auch das Cookie neu – sonst wirft der Browser es nach der alten Laufzeit weg."""
+        jetzt = int(time.time())
+        self._db.ausfuehren("UPDATE sitzung SET zuletzt=?, ablauf=? WHERE kennung=?", (jetzt, jetzt + self._dauer, kennung))
 
     def sitzung_beenden(self, kennung: str) -> None:
         self._db.ausfuehren("DELETE FROM sitzung WHERE kennung=?", (kennung,))

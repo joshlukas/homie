@@ -32,9 +32,9 @@ class Abbruch(Exception):
 
 
 class Lauf:
-    def __init__(self, db: Datenbank, ablage: Ablage, zugang: tuple[str, dict[str, str]], plan: dict, pruefsummen_url: str = PRUEFSUMMEN,
+    def __init__(self, db: Datenbank, ablage: Ablage, zugang: tuple[str, dict[str, str]], plan: dict, sperre: asyncio.Lock, pruefsummen_url: str = PRUEFSUMMEN,
                  geduld: float = 2.0, agent_minuten: float = 8.0):
-        self.db, self.ablage, self.plan = db, ablage, plan
+        self.db, self.ablage, self.plan, self.sperre = db, ablage, plan, sperre
         self.basis, self.schluessel = zugang[0].rstrip("/"), zugang[1]
         self.pruefsummen_url, self.geduld, self.agent_minuten = pruefsummen_url, geduld, agent_minuten
         self.protokoll: list[dict] = []
@@ -94,7 +94,13 @@ class Lauf:
         self._zustand("laeuft")
         try:
             async with proxmox.sitzung(self.schluessel["token-id"], self.schluessel["token"]) as s:
-                await self._schritte(s)
+                # Die freie Nummer ist erst vergeben, wenn die VM angelegt ist: Zwei Läufe zugleich bekämen dieselbe
+                # und überschrieben sich die Startscheibe. Auf das Lebenszeichen muss der nächste aber nicht warten.
+                if self.sperre.locked():
+                    self._sagen("Ein anderer Plan legt gerade eine VM an. Dieser hier wartet, bis sie gestartet ist …")
+                async with self.sperre:
+                    await self._schritte(s)
+                await self._ankommen(s)
             self._zustand("fertig")
         except (Abbruch, proxmox.ProxmoxFehler) as e:
             self._sagen(str(e), "fehler")
@@ -176,9 +182,12 @@ class Lauf:
         await self._warten(s, await self._senden(s, "PUT", self._vm("/resize"), {"disk": "scsi0", "size": f"{p['platte_gb']}G"}, "Platte vergrößern"), "Das Vergrößern der Platte")
         self._sagen(f"VM angelegt: {p['kerne']} Kerne, {p['ram_gb']} GB Arbeitsspeicher, {p['platte_gb']} GB Platte.", "gut")
 
-        # 5. Starten und auf das Lebenszeichen warten.
+        # 5. Starten.
         await self._warten(s, await self._senden(s, "POST", self._vm("/status/start"), None, "VM starten"), "Das Starten der VM")
         self._sagen("VM gestartet. Sie richtet sich jetzt selbst ein; das erste Lebenszeichen kommt nach ein paar Minuten …")
+
+    async def _ankommen(self, s: aiohttp.ClientSession) -> None:
+        """6. Auf das Lebenszeichen warten und das Ergebnis festhalten."""
         adresse = await self._lebenszeichen(s)
         ergebnis = {"vmid": self.vmid, "adresse": adresse}
         self.db.ausfuehren("UPDATE plan SET ergebnis=? WHERE id=?", (json.dumps(ergebnis), self.plan["id"]))
@@ -215,6 +224,6 @@ class Lauf:
 LAEUFE: dict[int, asyncio.Task] = {}
 
 
-def starten(db: Datenbank, ablage: Ablage, zugang, plan: dict, **einstellungen) -> None:
-    lauf = Lauf(db, ablage, zugang, plan, **einstellungen)
+def starten(db: Datenbank, ablage: Ablage, zugang, plan: dict, sperre: asyncio.Lock, **einstellungen) -> None:
+    lauf = Lauf(db, ablage, zugang, plan, sperre, **einstellungen)
     LAEUFE[plan["id"]] = asyncio.create_task(lauf.laufen())

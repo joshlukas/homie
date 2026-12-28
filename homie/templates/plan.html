@@ -23,7 +23,16 @@
 {% endif %}
 
 <h2 class="gruppe"><span>{{ 'Was passieren würde' if plan.zustand == 'entwurf' else 'Der Plan' }}</span></h2>
-<div class="glas tagkarte"><ol class="plan-schritte">{% for s in plan.schritte %}<li>{{ s }}</li>{% endfor %}</ol></div>
+<div class="glas tagkarte"><ol class="plan-schritte">{% for s in plan.schritte %}<li>{{ s }}</li>{% endfor %}</ol>
+{% if eigener %}
+  <p class="leiser klein">Dieser zusätzliche öffentliche Schlüssel bekommt vollen Zugang zur neuen VM – mitgegeben von {{ plan.von }}{% if abdruck %}, Fingerabdruck {{ abdruck }}{% endif %}.{% if plan.zustand == 'entwurf' %} Bestätige nur, wenn du ihn kennst:{% endif %}</p>
+  <pre class="schluessel">{{ eigener }}</pre>
+{% endif %}
+{% if plan.zustand == 'fertig' %}
+  <p class="leiser klein">Den privaten Schlüssel, den Homie für diese VM erzeugt hat (Benutzer „homie“), gibt es nur auf dem Rechner, auf dem Homie läuft. Dort ausgeben:</p>
+  <pre class="schluessel">docker exec homie python -m homie plan-schluessel {{ plan.id }}</pre>
+{% endif %}
+</div>
 
 {% if plan.zustand == 'entwurf' %}
 <h2 class="gruppe"><span>Prüfung deines Rechners</span></h2>

@@ -3,7 +3,7 @@
 // Was nicht gleich ankommt, bleibt im Gerät und wird nachgesendet.
 const $ = id => document.getElementById(id);
 const knopf = $("knopf"), lage = $("lage"), zeitEl = $("zeit");
-let rec = null, strom = null, beginn = 0, ticker = 0, laufendId = null, teile = [], audioCtx = null, wach = null, sendet = false;
+let rec = null, strom = null, beginn = 0, ticker = 0, laufendId = null, teile = [], audioCtx = null, wach = null, sendet = false, nochmal = false;
 
 function melde(text, art) { lage.textContent = text; lage.className = art || ""; }
 
@@ -24,7 +24,20 @@ async function speicher(modus, fn) {
 }
 const ablegen = satz => speicher("readwrite", s => s.put(satz));
 const loeschen = id => speicher("readwrite", s => s.delete(id));
-const alle = () => speicher("readonly", s => s.getAll());
+const holen = id => speicher("readonly", s => s.get(id));
+const kennungen = () => speicher("readonly", s => s.getAllKeys());
+// Nach dem Senden: löscht nur, wenn seit dem Lesen kein Stück dazugekommen ist. Prüfen und Löschen in einem Zug, sonst ginge ein Stück dazwischen verloren.
+async function loeschenWennGleich(a) {
+  const da = await speicher("readwrite", s => {
+    const q = s.get(a.id);
+    q.onsuccess = () => { if (q.result && q.result.teile.length === a.teile.length) s.delete(a.id); };
+    return q;
+  });
+  return !da || da.teile.length === a.teile.length;
+}
+// Läuft diese Aufnahme noch (vielleicht in einem anderen Tab)? Kommt eine Minute lang kein Stück dazu, gilt sie als abgestürzt und wird gesendet.
+// Einträge aus älteren Fassungen haben kein „zuletzt“; dort zählt der Beginn. abs(): eine verstellte Uhr hält nichts dauerhaft fest.
+const laeuftNoch = a => a.id === laufendId || (a.fertig === false && Math.abs(Date.now() - (a.zuletzt || a.id)) < 60000);
 
 // ---------- Display anlassen, solange die Seite offen ist ----------
 async function wachHalten() {
@@ -80,7 +93,7 @@ async function starten() {
     if (!e.data || !e.data.size) return;
     teile.push(e.data);
     // alle paar Sekunden sichern: Auch wenn die Seite abstürzt, bleibt die Aufnahme bis hierhin erhalten
-    ablegen({id: laufendId, zeit: laufendId / 1000, typ: rec ? rec.mimeType : typ, teile: teile.slice(), fertig: false}).catch(() => {});
+    ablegen({id: laufendId, zeit: laufendId / 1000, typ: rec ? rec.mimeType : typ, teile: teile.slice(), fertig: false, zuletzt: Date.now()}).catch(() => {});
   };
   rec.onstop = fertig;
   rec.start(4000);
@@ -103,24 +116,47 @@ async function fertig() {
 }
 
 // ---------- Senden und Nachsenden ----------
+// Nur ein Tab sendet. Sperren gibt es nicht überall (http), und ein eingefrorener Tab könnte seine behalten: Dann wird nach 20 Sekunden trotzdem
+// gesendet – lieber kommt eine Aufnahme doppelt an als gar nicht.
 async function senden() {
-  if (sendet) return; sendet = true;
-  let gesendet = 0, offen = 0, grund = "";
+  if (sendet) { nochmal = true; return; }      // z. B. gerade fertig geworden, während eine ältere Aufnahme unterwegs ist: danach noch eine Runde
+  sendet = true;
   try {
-    for (const a of (await alle()).sort((x, y) => x.id - y.id)) {
-      if (a.id === laufendId) continue;
-      const blob = new Blob(a.teile, {type: a.typ});
-      if (blob.size < 2000) { await loeschen(a.id); continue; }
-      try {
-        const r = await fetch("/m/aufnahme/senden", {method: "POST", body: blob, signal: AbortSignal.timeout(150000),
-          headers: {"Content-Type": a.typ.split(";")[0], "X-Aufnahme-Zeit": String(Math.round(a.zeit)), "X-Homie-CSRF": document.body.dataset.csrf}});
-        const j = await r.json().catch(() => null);
-        if (r.ok && j && j.ok) { await loeschen(a.id); gesendet++; }
-        else if (!j || r.redirected) { offen++; grund = "bitte in Homie neu anmelden"; }      // Anmeldung abgelaufen: Aufnahme bleibt im Gerät
-        else { offen++; grund = j.fehler || ("Antwort " + r.status); }
-      } catch (_) { offen++; grund = "keine Verbindung zum Heimnetz"; }
-    }
+    do {
+      nochmal = false;
+      let dran = false;
+      const lauf = () => { dran = true; return nachsenden(); };
+      if (!navigator.locks) await lauf();
+      else try { await navigator.locks.request("homie-aufnahme", {signal: AbortSignal.timeout(20000)}, lauf); }
+      catch (e) { if (dran) throw e; await lauf(); }
+    } while (nochmal);
   } finally { sendet = false; }
+}
+async function nachsenden() {
+  let gesendet = 0, offen = 0, grund = "";
+  const gesehen = new Set();
+  for (;;) {
+    // Jeden Eintrag erst unmittelbar vor dem Senden lesen: Während der vorige unterwegs war, kann eine Aufnahme weitergegangen oder fertig geworden sein.
+    const id = (await kennungen()).find(k => !gesehen.has(k));
+    if (id === undefined) break;
+    gesehen.add(id);
+    const a = await holen(id);
+    if (!a || laeuftNoch(a)) continue;
+    const blob = new Blob(a.teile, {type: a.typ});
+    if (blob.size < 2000) { await loeschenWennGleich(a); continue; }
+    try {
+      const r = await fetch("/m/aufnahme/senden", {method: "POST", body: blob, signal: AbortSignal.timeout(150000),
+        headers: {"Content-Type": a.typ.split(";")[0], "X-Aufnahme-Zeit": String(Math.round(a.zeit)), "X-Homie-CSRF": document.body.dataset.csrf}});
+      const j = await r.json().catch(() => null);
+      if (r.ok && j && j.ok) {
+        if (await loeschenWennGleich(a)) gesendet++;
+        else { offen++; grund = "inzwischen länger geworden, wird noch einmal gesendet"; }
+      }
+      else if (r.status === 403) { offen++; grund = "bitte die Seite neu laden"; }      // Sicherheitsmarke veraltet
+      else if (!j || r.redirected || r.status === 401) { offen++; grund = "bitte in Homie neu anmelden"; }      // Anmeldung abgelaufen: Aufnahme bleibt im Gerät
+      else { offen++; grund = j.fehler || ("Antwort " + r.status); }
+    } catch (_) { offen++; grund = "keine Verbindung zum Heimnetz"; }
+  }
   $("wartend").hidden = $("nachsenden").hidden = !offen;
   if (offen) $("wartend").textContent = offen + (offen === 1 ? " Aufnahme wartet" : " Aufnahmen warten") + " im Handy (" + grund + ").";
   if (!rec) {

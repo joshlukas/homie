@@ -6,7 +6,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-VERSION = "0.32.2"
+VERSION = "0.33.0"
 PAKET = Path(__file__).resolve().parent
 
 

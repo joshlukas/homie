@@ -20,7 +20,7 @@ from aiohttp import web
 from yarl import URL
 
 from . import agenten, assistent, aufgaben, ausfuehren, bildtag, dokumente, eingang, gedaechtnis, gesundheit, guide, katalog, lage, meintag, module, plaene, proxmox, verbinden, yamtrack
-from .ablage import Ablage
+from .ablage import Ablage, AblageFehler
 from .anmeldung import COOKIE, MIN_LAENGE, Anmeldung, passwort_maengel
 from .config import PAKET, VERSION, Einstellungen
 from .db import Datenbank
@@ -52,7 +52,11 @@ K_AUFGABEN = web.AppKey("aufgaben", aufgaben.Aufgaben)
 TEILEN_WEG = "/eingang/teilen"
 K_MARKEN = web.AppKey("marken", dict)       # kurzlebige Marken für den Rahmen mit dem eigenen Plan: Marke → gültig bis
 K_BRIEFE = web.AppKey("briefe", dict)       # Bremse für den Briefkasten der Gesundheits-App: Absender → Zeitpunkte
+K_BRIEFE_OFFEN = web.AppKey("briefe_offen", dict)      # Absender → Lieferungen, die gerade angenommen werden
+K_RECHNEN = web.AppKey("rechnen", asyncio.Semaphore)      # höchstens zwei Passwort-Prüfungen zugleich (je 32 MB)
+K_SPERRE = web.AppKey("sperre", asyncio.Lock)      # es legt immer nur ein Plan eine VM an (siehe ausfuehren.py)
 BRIEFKASTEN = "/api/health-webhook"
+BRIEF_SEKUNDEN = 60      # so lange darf eine Lieferung höchstens unterwegs sein
 YAMTRACK_WEG = "/api/yamtrack"
 AUFGABEN_WEG = "/api/aufgaben"
 
@@ -87,6 +91,7 @@ async def kopfzeilen(request: web.Request, handler):
         antwort = await handler(request)
     except web.HTTPException as e:
         antwort = e
+    _sitzung_verlaengern(request, antwort)
     for k, v in KOPFZEILEN.items():
         antwort.headers.setdefault(k, v)
     if antwort.headers.get("X-Frame-Options") == "":      # eine Antwort, die bewusst in Homies eigenem Rahmen erscheinen darf
@@ -282,9 +287,19 @@ def _cookie_setzen(request: web.Request, antwort: web.StreamResponse, wert: str)
     )
 
 
-async def _rechnen(funktion, *werte):
+def _sitzung_verlaengern(request: web.Request, antwort: web.StreamResponse) -> None:
+    """Verlängert Sitzung und Cookie gemeinsam. Setzt oder löscht die Antwort das Cookie selbst (An- und Abmelden), bleibt es dabei;
+    ist sie schon unterwegs, passt keine Kopfzeile mehr hinein – dann holt es der nächste Aufruf nach."""
+    sitzung = request.get(K_SITZUNG)
+    if sitzung is not None and sitzung.faellig and not antwort.prepared and COOKIE not in antwort.cookies:
+        request.app[K_ANM].sitzung_verlaengern(sitzung.kennung)
+        _cookie_setzen(request, antwort, request.cookies[COOKIE])
+
+
+async def _rechnen(app: web.Application, funktion, *werte):
     """Passwort-Hashes sind absichtlich langsam – nicht im Hauptablauf rechnen."""
-    return await asyncio.get_running_loop().run_in_executor(None, funktion, *werte)
+    async with app[K_RECHNEN]:
+        return await asyncio.get_running_loop().run_in_executor(None, funktion, *werte)
 
 
 # ---------- Einrichtung und Anmeldung ----------
@@ -304,7 +319,7 @@ async def einrichten(request: web.Request) -> web.Response:
     fehler = passwort_maengel(passwort, wiederholung)
     if fehler:
         return _seite(request, "einrichten.html", status=400, min_laenge=MIN_LAENGE, fehler=fehler)
-    if not await _rechnen(anm.konto_anlegen, passwort):
+    if not await _rechnen(request.app, anm.konto_anlegen, passwort):
         raise web.HTTPSeeOther("/login")
     antwort = web.HTTPSeeOther("/onboarding")
     _cookie_setzen(request, antwort, anm.sitzung_anlegen(request.headers.get("User-Agent", "")))
@@ -323,13 +338,13 @@ async def login(request: web.Request) -> web.Response:
     anm = request.app[K_ANM]
     if not anm.eingerichtet():
         raise web.HTTPSeeOther("/einrichten")
-    wer = _adresse(request)
+    passwort, wer = str((await request.post()).get("passwort", "")), _adresse(request)
     warten = anm.gesperrt_sekunden(wer)
     if warten:
         return _seite(request, "login.html", status=429, fehler=f"Zu viele Fehlversuche. Bitte {warten} Sekunden warten.")
-    passwort = str((await request.post()).get("passwort", ""))
-    if not await _rechnen(anm.passwort_stimmt, passwort):
-        anm.fehlversuch(wer)
+    # Schon vor dem Rechnen zählen, ohne await dazwischen: Sonst kämen beliebig viele gleichzeitige Versuche an der Bremse vorbei.
+    anm.fehlversuch(wer)
+    if not await _rechnen(request.app, anm.passwort_stimmt, passwort):
         return _seite(request, "login.html", status=401, fehler="Das Passwort stimmt nicht.")
     anm.erfolg(wer)
     antwort = web.HTTPSeeOther("/")
@@ -538,6 +553,8 @@ def _karten(app: web.Application) -> list[dict]:
             "beschreibung": e.beschreibung if e else d["art"], "farbe": e.farbe if e else "#8e4ec6",
             "felder": e.felder if e else (), "schaltet_frei": e.schaltet_frei if e else "",
             "von_hand": d["details"].get("quelle") == "hand",
+            "unlesbar": d["zustand"] == "verbunden" and any(app[K_ABLAGE].hat(n) and not app[K_ABLAGE].lesbar(n)
+                                                            for n in (module.schluesselname(d["id"], f.name) for f in (e.felder if e else ()))),
             "vermisst": bool(stand) and d["details"].get("quelle") != "hand" and d["details"].get("gesehen", 0) < stand.get("zeit", 0),
         })
     return karten
@@ -594,7 +611,10 @@ def _zugang(app: web.Application, art: str, felder: tuple[str, ...]) -> tuple[st
     """Adresse und Schlüssel des ersten verbundenen Dienstes dieser Art – nur für Aufrufe beim Dienst selbst."""
     for d in _dienste(app):
         if d["art"] == art and d["zustand"] == "verbunden":
-            werte = {f: app[K_ABLAGE].lesen(module.schluesselname(d["id"], f)) for f in felder}
+            try:
+                werte = {f: app[K_ABLAGE].lesen(module.schluesselname(d["id"], f)) for f in felder}
+            except AblageFehler:      # der Hauptschlüssel hat gewechselt: wie „Schlüssel fehlt“, das Onboarding sagt es
+                continue
             if all(werte.values()):
                 return d["adresse"], werte
     return None
@@ -616,7 +636,7 @@ def _archiv(request: web.Request) -> tuple[str, dict[str, str]]:
 async def api_dokumente(request: web.Request) -> web.Response:
     zugang = _archiv(request)
     try:
-        daten = await dokumente.alle(zugang[0], zugang[1]["token"], frisch=request.query.get("frisch") == "1")
+        daten = await dokumente.alle(zugang[0], zugang[1]["token"])
     except dokumente.DokumenteFehler as e:
         return web.json_response({"fehler": str(e)}, status=502)
     return web.json_response(daten, dumps=lambda o: json.dumps(o, ensure_ascii=False))
@@ -625,7 +645,7 @@ async def api_dokumente(request: web.Request) -> web.Response:
 async def api_dokumente_suche(request: web.Request) -> web.Response:
     zugang, frage = _archiv(request), request.query.get("q", "").strip()[:200]
     if len(frage) < 2:
-        return web.json_response({"anzahl": 0, "treffer": []})
+        return web.json_response({"treffer": []})
     try:
         return web.json_response(await dokumente.volltext(zugang[0], zugang[1]["token"], frage), dumps=lambda o: json.dumps(o, ensure_ascii=False))
     except dokumente.DokumenteFehler as e:
@@ -855,7 +875,7 @@ async def entscheid(request: web.Request) -> web.Response:
     art = request.match_info["art"]
     _, meldung = await assistent.entscheid(zugang[0], zugang[1]["token"], art, str(daten.get("id", ""))[:80], daten.get("annehmen") == "ja")
     meintag._merker.clear()      # „Heute“ soll dieselbe Frage nicht noch einmal stellen
-    ziel = {"finanzen": "/m/finanzen", "training": "/m/gesundheit", "profil": "/blueprint/assistent", "betrag": "/m/tag", "beleg": "/m/tag", "kauf": "/m/tag"}[art]
+    ziel = {"finanzen": "/m/finanzen", "training": "/m/gesundheit", "profil": "/blueprint/assistent"}[art]
     raise web.HTTPSeeOther(str(URL(ziel).with_query(meldung=meldung)))
 
 
@@ -869,20 +889,35 @@ async def briefkasten(request: web.Request) -> web.Response:
     zeiten = [t for t in app[K_BRIEFE].get(wer, []) if jetzt - t < 60]
     if len(zeiten) >= 30:
         return web.json_response({"fehler": "zu viele Lieferungen"}, status=429)
+    offen = app[K_BRIEFE_OFFEN]
+    if offen.get(wer, 0) >= 2 or sum(offen.values()) >= 4:      # je Absender weniger als insgesamt: Ein Gerät allein sperrt das Handy nicht aus
+        return web.json_response({"fehler": "zu viele Lieferungen gleichzeitig"}, status=503)
     app[K_BRIEFE][wer] = zeiten + [jetzt]
     if len(app[K_BRIEFE]) > 500:
         app[K_BRIEFE].clear()
-    zugang = _zugang(app, "assistent", ("token",))
+    offen[wer] = offen.get(wer, 0) + 1
+    try:
+        return await _lieferung(request, signatur, ausweis)
+    finally:
+        offen[wer] -= 1
+        if not offen[wer]:
+            del offen[wer]
+
+
+async def _lieferung(request: web.Request, signatur: str, ausweis: str) -> web.Response:
+    zugang = _zugang(request.app, "assistent", ("token",))
     if zugang is None:
         return web.json_response({"fehler": "Der Notiz-Assistent ist nicht verbunden."}, status=503)
-    inhalt = bytearray()
-    async for stueck in request.content.iter_chunked(65536):
-        inhalt.extend(stueck)
-        if len(inhalt) > assistent.MAX_LIEFERUNG:
-            return web.json_response({"fehler": "zu groß"}, status=413)
+    try:
+        async with asyncio.timeout(BRIEF_SEKUNDEN):
+            inhalt = await _roh(request, assistent.MAX_LIEFERUNG)
+    except TimeoutError:
+        return web.json_response({"fehler": "zu langsam"}, status=408)
+    if inhalt is None:
+        return web.json_response({"fehler": "zu groß"}, status=413)
     if not inhalt:
         return web.json_response({"fehler": "leer"}, status=400)
-    status, antwort = await assistent.lieferung_weitergeben(zugang[0], bytes(inhalt), signatur, ausweis)
+    status, antwort = await assistent.lieferung_weitergeben(zugang[0], inhalt, signatur, ausweis)
     meintag._merker.clear()
     return web.Response(body=antwort, status=status, content_type="application/json", charset="utf-8")
 
@@ -1111,31 +1146,6 @@ async def gedaechtnis_frage(request: web.Request) -> web.Response:
         return web.json_response({"fehler": str(e)}, status=502)
 
 
-async def gedaechtnis_notiz(request: web.Request) -> web.Response:
-    """Gibt eine getippte Notiz an den Notiz-Assistenten ab – er wertet sie aus wie eine Sprachnotiz."""
-    if _gedaechtnis(request) is None:
-        return web.json_response({"fehler": "Das Modul Gedächtnis ist nicht aktiv."}, status=404)
-    if request.content_type != "text/plain":
-        return web.json_response({"fehler": "Erwartet wird reiner Text."}, status=415)
-    inhalt = await _roh(request, gedaechtnis.MAX_NOTIZ)
-    if inhalt is None:
-        # Die Grenze des Assistenten zählt Bytes: ein Umlaut zählt doppelt, ein Emoji vierfach.
-        return web.json_response({"fehler": "Die Notiz ist zu lang (höchstens etwa 20.000 Zeichen; Umlaute zählen doppelt)."}, status=413)
-    try:
-        inhalt = inhalt.decode("utf-8").strip().encode("utf-8")
-    except UnicodeDecodeError:
-        return web.json_response({"fehler": "Erwartet wird reiner Text."}, status=400)
-    if len(inhalt) < 3:
-        return web.json_response({"fehler": "Die Notiz ist leer."}, status=400)
-    zugang = _zugang(request.app, "assistent", ("token",))
-    try:
-        name = await assistent.aufnahme_senden(zugang[0], zugang[1]["token"], inhalt, "text/plain; charset=utf-8", str(int(time.time())))
-    except assistent.AssistentFehler as e:
-        return web.json_response({"fehler": str(e)}, status=502)
-    meintag._merker.clear()
-    return web.json_response({"ok": True, "name": name})
-
-
 async def dokument_vorschau(request: web.Request) -> web.Response:
     zugang = _archiv(request)
     try:
@@ -1228,7 +1238,8 @@ async def plan_zeigen(request: web.Request) -> web.Response:
     plan = _plan(request)
     zugang = _zugang(request.app, "virtualisierung", ("token-id", "token"))
     befehle = plaene.rechte_befehle(zugang[1]["token-id"], plan["technik"]) if zugang and plan["technik"].get("rechte_fehlen") else []
-    return _seite(request, "plan.html", plan=plan, befehle=befehle, fehler=request.query.get("fehler", ""))
+    eigener = plan["parameter"].get("ssh_schluessel", "")
+    return _seite(request, "plan.html", plan=plan, befehle=befehle, eigener=eigener, abdruck=plaene.fingerabdruck(eigener), fehler=request.query.get("fehler", ""))
 
 
 async def plan_bestaetigen(request: web.Request) -> web.Response:
@@ -1239,7 +1250,7 @@ async def plan_bestaetigen(request: web.Request) -> web.Response:
             or str((await request.post()).get("gelesen", "")) != "ja":
         raise web.HTTPSeeOther(f"/plan/{plan['id']}?fehler=1")
     if plaene.bestaetigen(app[K_DB], plan["id"]):
-        ausfuehren.starten(app[K_DB], app[K_ABLAGE], zugang, plan, **app[K_LAUF])
+        ausfuehren.starten(app[K_DB], app[K_ABLAGE], zugang, plan, app[K_SPERRE], **app[K_LAUF])
     raise web.HTTPSeeOther(f"/plan/{plan['id']}")
 
 
@@ -1310,6 +1321,8 @@ async def agent_plan_vorschlagen(request: web.Request) -> web.Response:
         parameter = dict(eingabe.get("parameter") or {})
     except (ValueError, AttributeError, TypeError):
         return web.json_response({"fehler": "Erwartet wird JSON: {\"rezept\": …, \"parameter\": {…}}"}, status=400)
+    if str(parameter.get("ssh_schluessel") or "").strip():      # sonst könnte sich ein Agent selbst Zugang zur neuen VM verschaffen
+        return web.json_response({"fehler": "Einen SSH-Schlüssel kann nur der Mensch im Dashboard mitgeben. Bitte ohne ssh_schluessel vorschlagen."}, status=400)
     zugang = _zugang(app, "virtualisierung", ("token-id", "token"))
     if zugang is None:
         return web.json_response({"fehler": "Proxmox ist nicht verbunden. Das kann nur der Mensch im Dashboard tun."}, status=409)
@@ -1474,7 +1487,8 @@ def app_bauen(einst: Einstellungen, erkundung_ziele: list[str] | None = None, er
     app[K_ABLAGE] = Ablage(db, einst.daten, einst.hauptschluessel)
     app[K_ERK] = Erkundung(db, einst.docker_url, erkundung_ziele, erkundung_ports)
     app[K_LAUF] = lauf or {}
-    app[K_BRIEFE] = {}
+    app[K_BRIEFE], app[K_BRIEFE_OFFEN] = {}, {}
+    app[K_RECHNEN], app[K_SPERRE] = asyncio.Semaphore(2), asyncio.Lock()
     app[K_STAND] = _static_stand()
     app[K_MARKEN] = {}
     app[K_LAGE] = lage.Lage(app[K_DB])
@@ -1503,7 +1517,7 @@ def app_bauen(einst: Einstellungen, erkundung_ziele: list[str] | None = None, er
         web.get("/blueprint/{teil:[a-z0-9-]+}", blueprint_teil),
         *[web.get(weg + zusatz, frueher) for weg in FRUEHER for zusatz in ("", "/") if not weg.endswith(".html") or not zusatz],
         web.get("/s/{name}", eigene_seite),
-        web.post("/m/entscheid/{art:finanzen|training|profil|betrag|beleg|kauf|aufgabe}", entscheid),
+        web.post("/m/entscheid/{art:finanzen|training|profil}", entscheid),
         web.get("/m/gedaechtnis/notizen", notizen),
         web.get("/m/gesundheit/training", training),
         web.get("/m/gesehen", gesehen),
@@ -1548,7 +1562,6 @@ def app_bauen(einst: Einstellungen, erkundung_ziele: list[str] | None = None, er
         web.post("/api/eingang/{id:[0-9a-f-]{36}}/{was:loeschen|wiederherstellen|endgueltig}", api_eingang_aendern),
         web.get("/eingang/{id:[0-9a-f-]{36}}/original", eingang_original),
         web.post("/m/gedaechtnis/frage", gedaechtnis_frage),
-        web.post("/m/gedaechtnis/notiz", gedaechtnis_notiz),
         web.get("/m/dokumente/vorschau/{nr:\\d+}", dokument_vorschau),
         web.get("/m/dokumente/seite/{nr:\\d+}", dokument_seite),
         web.post("/dienst/{id}/verbinden", dienst_verbinden),

@@ -175,7 +175,7 @@ Wer sich von einem KI-Agenten helfen lässt, erzeugt ihm im Onboarding einen eig
 
 ## Gesundheitsdaten vom Handy
 
-Schickt eine Gesundheits-App auf dem Handy ihre Daten an `…/api/health-webhook`, reicht Homie sie unverändert an den Notiz-Assistenten weiter. Dieser Weg braucht weder Anmeldung noch einen Schlüssel von Homie: Die App unterschreibt ihre Lieferung, der Notiz-Assistent prüft die Unterschrift; Homie kennt das Geheimnis der App nicht und speichert nichts. Ohne Unterschrift, bei mehr als 12 MB oder mehr als 30 Lieferungen je Minute lehnt Homie selbst ab.
+Schickt eine Gesundheits-App auf dem Handy ihre Daten an `…/api/health-webhook`, reicht Homie sie unverändert an den Notiz-Assistenten weiter. Dieser Weg braucht weder Anmeldung noch einen Schlüssel von Homie: Die App unterschreibt ihre Lieferung, der Notiz-Assistent prüft die Unterschrift; Homie kennt das Geheimnis der App nicht und speichert nichts. Ohne Unterschrift, bei mehr als 12 MB, mehr als 30 Lieferungen je Minute oder mehr als zwei gleichzeitig vom selben Gerät lehnt Homie selbst ab.
 
 ## Fotos und Kontoauszüge
 
@@ -202,6 +202,7 @@ Jedes Modul erklärt in [homie/module.py](homie/module.py), welchen Dienst und w
 - **Aktualisieren:** Portainer → Stack → *Pull and redeploy* (mit *Re-pull image*). Ohne Portainer: `docker compose pull && docker compose up -d`.
 - **Dienst ohne Browser verbinden:** `docker exec -i homie python -m homie verbinden "Home Assistant" token < datei-mit-dem-token` – der Schlüssel kommt über die Eingabe, wird beim Dienst geprüft und verschlüsselt abgelegt; angezeigt wird er nie. Mit `--adresse URL` wird der Dienst vorher hinzugefügt.
 - **Passwort vergessen:** `docker exec homie python -m homie passwort-zuruecksetzen` – danach legst du im Browser ein neues an. Daten und Schlüssel bleiben.
+- **Auf eine von Homie angelegte VM kommen:** `docker exec homie python -m homie plan-schluessel NR` gibt den privaten SSH-Schlüssel zu Plan NR aus (Benutzer `homie`). Im Browser erscheint er nie. Behandle die Ausgabe wie ein Passwort.
 - **Entfernen:** Stack löschen. Das Volume `homie-daten` bleibt, bis du es ausdrücklich löschst.
 
 ## Entwicklung

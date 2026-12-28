@@ -1,6 +1,7 @@
 /* Der eine Farb- und Schriftsatz von Homie. Alle anderen Gestaltungsdateien nennen nur diese Namen, nie eigene Werte.
    Grundsätze: Anthrazit und warmes Papier tragen die Seite; Farbe hat immer eine Aufgabe. Sechs Farben in fester Reihenfolge, als harte
-   Blöcke nebeneinander, nie ineinander verlaufend. Hell oder dunkel folgt dem Gerät. */
+   Blöcke nebeneinander, nie ineinander verlaufend. Hell oder dunkel folgt dem Gerät.
+   Auch Bauskripte außerhalb von Homie lesen diese Datei: --lila-t, --orange-t und --messing braucht hier niemand, dort schon – nicht entfernen. */
 :root {
   /* Das Zeichen: ein Haus aus den sechs Streifen */
   --zeichen: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 48 48%22%3E%3Cpath fill=%22%23e5484d%22 d=%22M0 22L8 15.67V45H0Z%22/%3E%3Cpath fill=%22%23f76b15%22 d=%22M8 15.67L16 9.333V45H8Z%22/%3E%3Cpath fill=%22%23ffc53d%22 d=%22M16 9.333L24 3V45H16Z%22/%3E%3Cpath fill=%22%2330a46c%22 d=%22M24 3L32 9.333V45H24Z%22/%3E%3Cpath fill=%22%230090ff%22 d=%22M32 9.333L40 15.67V45H32Z%22/%3E%3Cpath fill=%22%238e4ec6%22 d=%22M40 15.67L48 22V45H40Z%22/%3E%3C/svg%3E");

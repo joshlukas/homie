@@ -78,11 +78,11 @@ async def _seiten(s: aiohttp.ClientSession, url: str) -> list[dict]:
     return aus
 
 
-async def alle(basis: str, token: str, frisch: bool = False) -> dict:
+async def alle(basis: str, token: str) -> dict:
     """Alle Dokumente, neueste zuerst – nur die Angaben, die die Seite zum Zeichnen braucht. Fünf Minuten gemerkt."""
     basis = basis.rstrip("/")
     alt = _listen.get(basis)
-    if alt and not frisch and time.time() - alt[0] < 300:
+    if alt and time.time() - alt[0] < 300:
         return alt[1]
     async with _sitzung(token) as s:
         von, arten, marken, dokumente = await asyncio.gather(
@@ -92,7 +92,7 @@ async def alle(basis: str, token: str, frisch: bool = False) -> dict:
     n_von, n_art = {x["id"]: x["name"] for x in von}, {x["id"]: x["name"] for x in arten}
     eingang = {x["id"] for x in marken if x.get("is_inbox_tag")}         # steht als eigene Angabe da, nicht noch einmal als Schlagwort
     n_marke = {x["id"]: x["name"] for x in marken if x["name"] not in _HILFSMARKEN and x["id"] not in eingang}
-    aus = {"anzahl": len(dokumente), "archiv": basis, "stand": int(time.time()), "dokumente": [{
+    aus = {"archiv": basis, "dokumente": [{
         "id": d["id"], "titel": d.get("title") or "Ohne Titel", "datum": (d.get("created") or "")[:10], "neu": (d.get("added") or "")[:10],
         "von": n_von.get(d.get("correspondent"), ""), "art": n_art.get(d.get("document_type"), ""),
         "tags": [n_marke[t] for t in d.get("tags") or [] if t in n_marke], "seiten": d.get("page_count") or 0,
@@ -111,7 +111,7 @@ async def volltext(basis: str, token: str, frage: str) -> dict:
         roh = ((x.get("__search_hit__") or {}).get("highlights") or "")
         auszug = " ".join(re.sub(r"<[^>]+>", "", roh).split())[:220]
         treffer.append({"id": x["id"], "auszug": auszug})
-    return {"anzahl": d.get("count", len(treffer)), "treffer": treffer}
+    return {"treffer": treffer}
 
 
 async def datei(basis: str, token: str, nummer: int, laden: bool = False) -> tuple[bytes, str, str]:

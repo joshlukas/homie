@@ -10,6 +10,15 @@ const eur0 = (v) => Math.round(v).toLocaleString("de-DE") + " €";
 let fragen = [], stelle = 0;              // offene Entscheidungen und die, die gerade zu sehen ist
 const erledigt = new Set();               // gerade beantwortet: nicht noch einmal zeigen, bis der Assistent es auch weiß
 let agendaOffen = false;
+let lauf = 0;                             // Nummer des jüngsten Abrufs: Nur er darf zeichnen, eine überholte Antwort zeigt sonst wieder den alten Stand
+let meldung = {nr: 0, text: ""};          // was ein Knopf nicht geschafft hat; bleibt stehen, bis ein später begonnener Abruf zeichnet
+
+// Fehlerleiste neu zeichnen (nr = Abruf, der gerade zeichnet)
+function fehlerZeigen(html, nr) { $("#errors").innerHTML = html + (meldung.nr >= nr && meldung.text ? `<p class="err">${esc(meldung.text)}</p>` : ""); }
+function melden(text) { meldung = {nr: lauf, text}; $("#errors").insertAdjacentHTML("beforeend", `<p class="err">${esc(text)}</p>`); }
+// Abgemeldet (401) oder in einem anderen Tab neu angemeldet, dann ist die Sicherheitsmarke dieser Seite veraltet (403, reiner Text).
+const abgelaufen = (r) => r.status === 401 || r.status === 403;
+const NEU_LADEN = "Bitte die Seite neu laden.";
 
 // Bild des Tages: Der Ausschnitt richtet sich nach den Gesichtern (d.bildfokus, Anteile des Bildes). Ist ein Kopf für das breite Band zu groß,
 // wird so weit herausgezoomt, dass er ganz zu sehen ist; die Seiten füllt dann dasselbe Bild, weich gezeichnet.
@@ -34,9 +43,9 @@ function bildAusrichten() {
 }
 new ResizeObserver(bildAusrichten).observe($("#bildtag"));
 
-function render(d) {
+function render(d, nr) {
   const G = {agenda: [], ampeln: [], wichtig: [], geld: null, kopf: "", ...(d.guide || {})};
-  $("#errors").innerHTML = (d.fehler || []).map((f) => `<p class="err">${esc(f)}</p>`).join("");
+  fehlerZeigen((d.fehler || []).map((f) => `<p class="err">${esc(f)}</p>`).join(""), nr);
   // Jeder Teil wird für sich gezeichnet: Fehlt einem etwas, meldet nur er sich – der Rest bleibt stehen.
   const teil = (name, fn) => {
     try { fn(); } catch (e) {
@@ -168,6 +177,7 @@ neu.addEventListener("submit", async (ev) => {
   let da = false;                        // hat Homie geantwortet?
   try {
     const r = await fetch("/api/tag/aufgabe", {method: "POST", headers: {"Content-Type": "application/json", "X-Homie-CSRF": document.body.dataset.csrf}, body: JSON.stringify({text, faellig, marke})});
+    if (abgelaufen(r)) { da = true; throw new Error(NEU_LADEN); }
     const j = await r.json();
     da = true;
     if (!j.ok) throw new Error(j.fehler || "abgelehnt");
@@ -189,11 +199,12 @@ $("#agenda").addEventListener("click", async (ev) => {
   try {
     const r = await fetch("/api/tag/entscheid/aufgabe", {method: "POST", headers: {"Content-Type": "application/json", "X-Homie-CSRF": document.body.dataset.csrf},
       body: JSON.stringify({id: b.dataset.aufgabe, annehmen: true})});
+    if (abgelaufen(r)) throw new Error(NEU_LADEN);
     const j = await r.json();
     if (!j.ok) throw new Error(j.fehler || "abgelehnt");
   } catch (e) {
     await load();                        // erst neu zeichnen, dann melden: sonst wäre die Meldung gleich wieder weg
-    $("#errors").insertAdjacentHTML("beforeend", `<p class="err">Die Aufgabe wurde nicht abgehakt: ${esc(e.message)}</p>`);
+    melden(`Die Aufgabe wurde nicht abgehakt: ${e.message}`);
     return;
   }
   load();
@@ -207,25 +218,36 @@ $("#entscheiden").addEventListener("click", async (ev) => {
   try {
     const r = await fetch("/api/tag/entscheid/" + f.art, {method: "POST", headers: {"Content-Type": "application/json", "X-Homie-CSRF": document.body.dataset.csrf},
       body: JSON.stringify({id: f.id, annehmen: b.dataset.ja === "1"})});
+    if (abgelaufen(r)) throw new Error(NEU_LADEN);
     const j = await r.json();
     if (!j.ok) throw new Error(j.fehler || "abgelehnt");
   } catch (e) {
     erledigt.delete(f.art + f.id);
     await load();
-    $("#errors").insertAdjacentHTML("beforeend", `<p class="err">„${esc(f.titel)}“ wurde nicht gespeichert: ${esc(e.message)}</p>`);
+    melden(`„${f.titel}“ wurde nicht gespeichert: ${e.message}`);
     return;
   }
   if (!fragen.length) load();
 });
 
 async function load() {
+  const nr = ++lauf;
   try {
     const r = await fetch("/api/tag?tage=7", {cache: "no-store"});
-    if (r.redirected || !(r.headers.get("Content-Type") || "").includes("json")) { location.reload(); return; }      // Anmeldung abgelaufen
-    render(await r.json());
+    if (nr !== lauf) return;
+    if (r.status !== 401 && !r.ok) throw new Error("Homie antwortet mit Fehler " + r.status);
+    if (r.status === 401 || r.redirected || !(r.headers.get("Content-Type") || "").includes("json")) {      // Anmeldung abgelaufen
+      // Neu laden führt zur Anmeldung, würde aber eine angefangene Aufgabe verwerfen: Dann nur Bescheid sagen.
+      if (neu.elements.text.value) fehlerZeigen(`<p class="err">Die Anmeldung ist abgelaufen. <a href="/login">Bitte neu anmelden</a></p>`, nr);
+      else location.reload();
+      return;
+    }
+    const d = await r.json();
+    if (nr === lauf) render(d, nr);
   } catch (e) {
+    if (nr !== lauf) return;
     console.error(e);
-    $("#errors").innerHTML = `<p class="err">Daten konnten nicht geladen werden: ${esc(e.message)}</p>`;
+    fehlerZeigen(`<p class="err">Daten konnten nicht geladen werden: ${esc(e.message)}</p>`, nr);
   }
 }
 
@@ -241,14 +263,18 @@ function lageZeigen(l) {
 async function ladeLage() {
   try {
     const r = await fetch("/api/lage", {cache: "no-store"});
-    if (r.ok && !r.redirected) lageZeigen(await r.json());
-  } catch (e) { $("#server").hidden = true; }      // Homie selbst ist weg: das meldet schon load(); eine alte grüne Zeile wäre falsch
+    if (!r.ok || r.redirected) throw new Error("Antwort " + r.status);
+    lageZeigen(await r.json());
+  } catch (e) { $("#server").hidden = true; }      // Homie selbst ist weg oder die Anmeldung abgelaufen: das meldet schon load(); eine alte grüne Zeile wäre falsch
 }
 $("#server").addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-bekannt]");
   if (!b) return;
   b.disabled = true;
-  try { await fetch("/api/lage/bekannt", {method: "POST", headers: {"Content-Type": "application/json", "X-Homie-CSRF": document.body.dataset.csrf}, body: JSON.stringify({id: b.dataset.bekannt})}); } catch (e) { b.disabled = false; return; }
+  try {
+    const r = await fetch("/api/lage/bekannt", {method: "POST", headers: {"Content-Type": "application/json", "X-Homie-CSRF": document.body.dataset.csrf}, body: JSON.stringify({id: b.dataset.bekannt})});
+    if (!r.ok && r.status !== 404) { b.disabled = false; melden("Der Hinweis wurde nicht vermerkt: " + (abgelaufen(r) ? NEU_LADEN : "Fehler " + r.status)); return; }      // 404: Den Hinweis gibt es nicht mehr, neu zeichnen genügt
+  } catch (e) { b.disabled = false; return; }
   ladeLage();
 });
 
