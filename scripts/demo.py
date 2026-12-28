@@ -132,7 +132,8 @@ async def nd_finanzen(request):
             {"name": "Tanken", "monat": 58.0, "schnitt": 95.0, "kaeufe_je_monat": 2}, {"name": "Abos", "monat": 31.9, "schnitt": 31.9, "kaeufe_je_monat": 3},
             {"name": "Drogerie", "monat": 24.0, "schnitt": 38.0, "kaeufe_je_monat": 2}, {"name": "Online-Einkauf", "monat": 20.0, "schnitt": 75.0, "kaeufe_je_monat": 2}]},
         "tipps": [{"name": "Essen gehen", "schnitt": 70.0, "kaeufe": 4, "anteil": 25, "ersparnis": 18}, {"name": "Online-Einkauf", "schnitt": 75.0, "kaeufe": 2, "anteil": 20, "ersparnis": 15}],
-        "abos": [{"wer": "Musikdienst", "je_monat": 10.99}, {"wer": "Filmdienst", "je_monat": 13.99}, {"wer": "Cloud-Speicher", "je_monat": 6.92}],
+        "abos": [{"wer": "Musikdienst", "je_monat": 10.99}, {"wer": "Filmdienst", "je_monat": 13.99}, {"wer": "Cloud-Speicher", "je_monat": 6.92},
+                 {"wer": "Kinokanal", "je_monat": 1.5, "betrag": 1.5, "takt": "monat", "neben": "Zusatzkanal beim Filmdienst"}, {"wer": "Versandclub", "je_monat": 7.49, "betrag": 89.9, "takt": "jahr", "neben": ""}],
         "verlauf": {"ist": ist, "ueblich": ueblich, "tage": tage, "heute": HEUTE.day},
         "prognose": {"ausgaben": prog, "frei": round(raum - prog, 2), "ueblich_gesamt": ueblich[-1], "offen_fix": 185.0, "offen_ein": 0.0, "giro_ende": 2210.0, "posten": [
             {"wer": "Miete", "betrag": -890.0, "gebucht": 1, "offen": 0, "tag": 1}, {"wer": "Stadtwerke", "betrag": -95.0, "gebucht": 1, "offen": 0, "tag": 5},

@@ -69,13 +69,14 @@ class ProxyAdresse(unittest.TestCase):
 class AssistentAntworten(unittest.TestCase):
     def test_finanzen_mit_leeren_monatswerten(self):
         roh = {"bilanz": {"2026-10": {"ein": None, "aus": -812, "netto": None}, "2026-11": {"ein": 2400, "aus": None}, "kaputt": None},
-               "abos": [{"wer": "Dienst", "je_monat": None}], "budget": {}}
+               "abos": [{"wer": "Dienst", "je_monat": None}, {"wer": "Jahresdienst", "je_monat": 7.49, "betrag": 89.9, "takt": "jahr", "neben": "Zusatz"}], "budget": {}}
         with mock.patch.object(assistent, "_holen", mock.AsyncMock(return_value=roh)), \
                 mock.patch.object(assistent, "geteilt", mock.AsyncMock(return_value=None)):
             daten = asyncio.run(assistent.finanzen("http://x", "t"))
         self.assertEqual([m["name"] for m in daten["monate"]], ["Okt", "Nov"])
         self.assertEqual(daten["monate"][0]["anteil_aus"], 33)
         self.assertEqual(daten["abos"][0]["betrag"], "–")
+        self.assertEqual((daten["abos"][0]["takt"], daten["abos"][1]), ("Monat", {"wer": "Jahresdienst", "betrag": "89,90 €", "takt": "Jahr", "neben": "Zusatz"}))
 
     def test_antwort_ohne_objekt(self):
         self.assertEqual(assistent._objekt(None), {})

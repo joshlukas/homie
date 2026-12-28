@@ -97,7 +97,7 @@
 </details>{% endif %}
 {% if daten.abos %}<details><summary><span>Abos</span></summary>
       <ul class="buchungen">
-        {% for a in daten.abos %}<li><div><b>{{ a.wer }}</b></div><span>{{ a.betrag }} / Monat</span></li>{% endfor %}
+        {% for a in daten.abos %}<li><div><b>{{ a.wer }}</b>{% if a.neben %}<small>{{ a.neben }}</small>{% endif %}</div><span>{{ a.betrag }} / {{ a.takt }}</span></li>{% endfor %}
       </ul>
 </details>{% endif %}
 {% if daten.monatsende %}<details><summary><span>So wird gerechnet</span></summary>
